@@ -76,6 +76,166 @@ struct AssetDetailViewModelTests {
 
   // MARK: - Value History
 
+  @Test("Portfolio share breaks at omitted holdings and connects through recorded zero")
+  func portfolioShareGaps() {
+    let container = TestDataManager.createInMemoryContainer()
+    let context = container.mainContext
+    let asset = Asset(name: "Selected")
+    let other = Asset(name: "Other")
+    context.insert(asset)
+    context.insert(other)
+
+    // There is no April snapshot. May and March are consecutive observations.
+    let observations: [(Int, Decimal?)] = [(5, 100), (2, nil), (3, 0), (1, 100), (6, nil)]
+    for (month, value) in observations {
+      let snapshot = Snapshot(date: makeDate(year: 2025, month: month, day: 1))
+      context.insert(snapshot)
+      record(100, for: other, in: snapshot, context: context)
+      if let value { record(value, for: asset, in: snapshot, context: context) }
+    }
+
+    let viewModel = AssetDetailViewModel(asset: asset, modelContext: context)
+    viewModel.loadValueHistory()
+    let history = viewModel.portfolioShareHistory
+    let chart = AssetPortfolioShareChartData(history: history)
+
+    #expect(history.map(\.isRecorded) == [true, false, true, true, false])
+    #expect(history.map(\.percentage) == [50, nil, 0, 50, nil])
+    #expect(chart.points.map(\.percentage) == [50, 0, 50])
+    #expect(chart.points.map(\.segment) == [0, 1, 1])
+    #expect(chart.unavailableDates == [2, 6].map { makeDate(year: 2025, month: $0, day: 1) })
+    #expect(chart.unavailableRecordedDates.isEmpty)
+    let recent = ChartDataService.filter(history, range: .oneWeek)
+    #expect(recent.map(\.date) == [makeDate(year: 2025, month: 6, day: 1)])
+    #expect(AssetPortfolioShareChartData(history: recent).points.isEmpty)
+  }
+
+  @Test("Portfolio share overflow is unavailable and does not reach chart points")
+  func portfolioShareOverflowIsUnavailable() throws {
+    let container = TestDataManager.createInMemoryContainer()
+    let context = container.mainContext
+    let snapshot = Snapshot(date: makeDate(year: 2025, month: 1, day: 1))
+    context.insert(snapshot)
+    let large = try #require(Decimal(string: "1e100"))
+    let tiny = try #require(Decimal(string: "1e-100"))
+    let assets = [Asset(name: "Long"), Asset(name: "Short"), Asset(name: "Cash")]
+    for (index, (asset, amount)) in zip(assets, [large, -large, tiny]).enumerated() {
+      // The portfolio total sums holdings in asset ID order.
+      asset.id = try #require(UUID(uuidString: "00000000-0000-0000-0000-00000000000\(index)"))
+      context.insert(asset)
+      record(amount, for: asset, in: snapshot, context: context)
+    }
+    try #require(
+      CurrencyConversionService.totalValue(
+        for: snapshot, displayCurrency: "usd", exchangeRate: nil) == tiny)
+
+    let viewModel = AssetDetailViewModel(asset: assets[0], modelContext: context)
+    viewModel.loadValueHistory()
+    let history = viewModel.portfolioShareHistory
+    #expect(history.map(\.percentage) == [nil])
+    let chart = AssetPortfolioShareChartData(history: history)
+    #expect(chart.points.isEmpty)
+    #expect(chart.unavailableRecordedDates == [snapshot.date])
+  }
+
+  @Test("An empty share chart retains every affected recorded date in the selected range")
+  func emptyShareChartRetainsAffectedDates() {
+    let dates = [1, 3, 4, 5].map { makeDate(year: 2025, month: $0, day: 1) }
+    let history = [
+      AssetPortfolioShareEntry(date: dates[0], isRecorded: true, percentage: 20),
+      AssetPortfolioShareEntry(date: dates[1], isRecorded: true, percentage: nil),
+      AssetPortfolioShareEntry(date: dates[2], isRecorded: false, percentage: nil),
+      AssetPortfolioShareEntry(date: dates[3], isRecorded: true, percentage: nil),
+    ]
+    let visibleHistory = ChartDataService.filter(history, range: .threeMonths)
+    let chart = AssetPortfolioShareChartData(history: visibleHistory)
+    #expect(chart.points.isEmpty)
+    #expect(chart.unavailableRecordedDates == [dates[1], dates[3]])
+  }
+
+  @Test("Portfolio share uses the full converted total and refreshes for rates and other holdings")
+  func portfolioShareTracksDenominator() async throws {
+    let container = TestDataManager.createInMemoryContainer()
+    let context = container.mainContext
+    let settings = SettingsService.createForTesting()
+    settings.mainCurrency = "usd"
+    let displayCurrency = "usd"
+    let foreignCurrency = "eur"
+    let asset = Asset(name: "Selected")
+    let other = Asset(name: "Foreign")
+    other.currency = foreignCurrency
+    let snapshot = Snapshot(date: makeDate(year: 2025, month: 1, day: 1))
+    context.insert(asset)
+    context.insert(other)
+    context.insert(snapshot)
+    record(100, for: asset, in: snapshot, context: context)
+    let foreignValue = record(300, for: other, in: snapshot, context: context)
+
+    let viewModel = AssetDetailViewModel(
+      asset: asset, modelContext: context, settingsService: settings)
+    viewModel.loadValueHistory()
+    #expect(viewModel.portfolioShareHistory.map(\.isRecorded) == [true])
+    #expect(viewModel.portfolioShareHistory.map(\.percentage) == [nil])
+
+    let rates = try JSONEncoder().encode([foreignCurrency: Decimal(3)])
+    let rate = ExchangeRate(
+      baseCurrency: displayCurrency, ratesJSON: rates, fetchDate: snapshot.date)
+    context.insert(rate)
+    rate.snapshot = snapshot
+    for _ in 0..<100 { await Task.yield() }
+    #expect(viewModel.portfolioShareHistory.map(\.percentage) == [50])
+
+    foreignValue.marketValue = 900
+    for _ in 0..<100 { await Task.yield() }
+    #expect(viewModel.portfolioShareHistory.map(\.percentage) == [25])
+
+    let list = AssetListViewModel(modelContext: context, settingsService: settings)
+    list.loadAssets()
+    let row = try #require(list.groups.flatMap(\.assets).first { $0.asset.id == asset.id })
+    #expect(row.portfolioPercentage == 25)
+
+    settings.mainCurrency = "jpy"
+    for _ in 0..<100 { await Task.yield() }
+    #expect(viewModel.portfolioShareHistory.map(\.percentage) == [nil])
+  }
+
+  @Test("Portfolio share supports signed holdings and requires a positive total")
+  func portfolioShareWithSignedHoldings() {
+    let container = TestDataManager.createInMemoryContainer()
+    let context = container.mainContext
+    let asset = Asset(name: "Selected")
+    let other = Asset(name: "Other")
+    context.insert(asset)
+    context.insert(other)
+
+    let observations = [(1, -100, 200), (2, 100, -100), (3, 100, -200), (4, 200, -100)]
+    for (month, value, otherValue) in observations {
+      let snapshot = Snapshot(date: makeDate(year: 2025, month: month, day: 1))
+      context.insert(snapshot)
+      record(Decimal(value), for: asset, in: snapshot, context: context)
+      record(Decimal(otherValue), for: other, in: snapshot, context: context)
+    }
+
+    let viewModel = AssetDetailViewModel(asset: asset, modelContext: context)
+    viewModel.loadValueHistory()
+    let history = viewModel.portfolioShareHistory
+    #expect(history.map(\.isRecorded) == [true, true, true, true])
+    #expect(history.map(\.percentage) == [-100, nil, nil, 200])
+    let chart = AssetPortfolioShareChartData(history: history)
+    #expect(chart.points.map(\.segment) == [0, 2])
+  }
+
+  @discardableResult
+  private func record(
+    _ amount: Decimal, for asset: Asset, in snapshot: Snapshot, context: ModelContext
+  ) -> SnapshotAssetValue {
+    let value = SnapshotAssetValue(marketValue: amount)
+    value.asset = asset
+    value.snapshot = snapshot
+    context.insert(value)
+    return value
+  }
+
   @Test("Converted chart skips missing rates and breaks the line across them")
   func convertedChartSkipsMissingRates() throws {
     let container = TestDataManager.createInMemoryContainer()

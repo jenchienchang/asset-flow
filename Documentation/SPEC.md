@@ -166,6 +166,7 @@ ______________________________________________________________________
 **Asset detail view:**
 
 - Value history across snapshots (newest first in the table and chronological in the chart)
+- Portfolio Share chart showing the asset's share of the full converted portfolio over time, with its own time range selector. A snapshot that omits the asset or has an unavailable share interrupts the line. See [Asset Portfolio Share](BusinessLogic.md#asset-portfolio-share).
 - Asset name (editable)
 - Platform (editable)
 - Category assignment (editable)

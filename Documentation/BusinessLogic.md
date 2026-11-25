@@ -46,7 +46,9 @@ A missing rate disables the affected converted result, not unrelated metrics. Th
 
 ### Asset Portfolio Share
 
-An asset's share is its converted value in the latest snapshot divided by that snapshot's full converted portfolio total, expressed as a percentage. Grouping and filtering the Assets list have no effect on the denominator. An asset absent from the latest snapshot has no share. A recorded zero yields 0% when the total is positive. All shares are unavailable when the total is zero or negative or a required asset exchange rate is unavailable.
+An asset's share at a snapshot is its converted value divided by that snapshot's full converted portfolio total, expressed as a percentage. The Assets list uses the latest snapshot. Asset detail evaluates the share across the snapshot timeline. Grouping and filtering the Assets list have no effect on the denominator.
+
+An asset absent from a snapshot has no share at that date. A recorded zero yields 0% when the total is positive and the required asset exchange rates are available. Shares are unavailable when the converted total is zero, negative, or non-finite, a required rate is unavailable, or the share calculation produces a non-finite result. Signed asset values can yield shares below 0% or above 100% when the total is positive.
 
 ### Category Allocation
 

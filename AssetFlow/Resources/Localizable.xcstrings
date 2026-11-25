@@ -3756,6 +3756,17 @@
         }
       }
     },
+    "No portfolio shares available for selected period" : {
+      "comment" : "Empty Portfolio Share chart when no shares can be calculated in the visible period.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法計算所選期間的投資組合占比"
+          }
+        }
+      }
+    },
     "No prior snapshots available to copy from." : {
       "comment" : "A message displayed when there are no prior snapshots to copy from.",
       "extractionState" : "stale",
@@ -4083,6 +4094,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "投資組合"
+          }
+        }
+      }
+    },
+    "Portfolio Share" : {
+      "comment" : "Section title for the asset's historical percentage of the full portfolio.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投資組合占比"
+          }
+        }
+      }
+    },
+    "Portfolio shares are unavailable when exchange rates are missing, the portfolio total is zero or negative, or the calculation exceeds the supported range." : {
+      "comment" : "Explanation of why the portfolio share could not be calculated for some dates.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缺少必要匯率、投資組合總值為零或負數，或計算超出支援的數值範圍時，無法顯示投資組合占比。"
           }
         }
       }

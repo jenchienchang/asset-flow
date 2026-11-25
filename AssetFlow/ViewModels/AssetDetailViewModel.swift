@@ -62,6 +62,49 @@ struct AssetConvertedChartData {
   }
 }
 
+struct AssetPortfolioShareEntry: ChartFilterable {
+  let date: Date
+  let isRecorded: Bool
+  let percentage: Decimal?
+
+  var chartDate: Date { date }
+}
+
+struct AssetPortfolioShareChartData {
+  struct Point: Identifiable {
+    let date: Date
+    let percentage: Decimal
+    let segment: Int
+
+    var id: Date { date }
+  }
+
+  let points: [Point]
+  let unavailableDates: [Date]
+  let unavailableRecordedDates: [Date]
+
+  init(history: [AssetPortfolioShareEntry]) {
+    var points: [Point] = []
+    var unavailableDates: [Date] = []
+    var unavailableRecordedDates: [Date] = []
+    var segment = 0
+    for entry in history {
+      guard let percentage = entry.percentage else {
+        unavailableDates.append(entry.date)
+        if entry.isRecorded {
+          unavailableRecordedDates.append(entry.date)
+        }
+        segment += 1
+        continue
+      }
+      points.append(Point(date: entry.date, percentage: percentage, segment: segment))
+    }
+    self.points = points
+    self.unavailableDates = unavailableDates
+    self.unavailableRecordedDates = unavailableRecordedDates
+  }
+}
+
 /// ViewModel for the Asset detail/edit screen.
 ///
 /// Manages editing asset properties (name, platform, category),
@@ -74,6 +117,7 @@ final class AssetDetailViewModel {
   let asset: Asset
   private let modelContext: ModelContext
   private let fetcher: any ModelFetching
+  private let settingsService: SettingsService
 
   var editedName: String
   @ObservationIgnored private var knownPlatforms: [Platform] = []
@@ -86,6 +130,8 @@ final class AssetDetailViewModel {
   var editedCategory: Category?
   var editedCurrency: String
   var valueHistory: [AssetValueHistoryEntry] = []
+  private(set) var portfolioShareHistory: [AssetPortfolioShareEntry] = []
+  private(set) var portfolioShareLoadError: String?
 
   /// Value history in the order used by the detail table, newest snapshot first.
   var valueHistoryNewestFirst: [AssetValueHistoryEntry] {
@@ -99,20 +145,23 @@ final class AssetDetailViewModel {
   /// that would crash SwiftUI's AttributeGraph.
   private(set) var isDifferentCurrency = false
 
-  init(asset: Asset, modelContext: ModelContext, fetcher: (any ModelFetching)? = nil) {
+  init(
+    asset: Asset,
+    modelContext: ModelContext,
+    fetcher: (any ModelFetching)? = nil,
+    settingsService: SettingsService? = nil
+  ) {
     self.asset = asset
     self.modelContext = modelContext
     self.fetcher = fetcher ?? ModelContextFetcher(modelContext: modelContext)
+    self.settingsService = settingsService ?? .shared
     self.editedName = asset.name
     self.platformSelection = asset.platformRecord.map(PlatformSelection.existing) ?? .none
     self.knownPlatforms = asset.platformRecord.map { [$0] } ?? []
     self.editedCategory = asset.category
-    self.editedCurrency =
-      asset.currency.isEmpty ? SettingsService.shared.mainCurrency : asset.currency
-    let effectiveCurrency =
-      asset.currency.isEmpty ? SettingsService.shared.mainCurrency : asset.currency
-    self.isDifferentCurrency =
-      effectiveCurrency.lowercased() != SettingsService.shared.mainCurrency.lowercased()
+    let displayCurrency = self.settingsService.mainCurrency
+    self.editedCurrency = asset.currency.isEmpty ? displayCurrency : asset.currency
+    self.isDifferentCurrency = self.editedCurrency.lowercased() != displayCurrency.lowercased()
   }
 
   // MARK: - Computed Properties
@@ -156,7 +205,7 @@ final class AssetDetailViewModel {
 
   private func performLoadValueHistory() {
     let savs = asset.snapshotAssetValues ?? []
-    let displayCurrency = SettingsService.shared.mainCurrency
+    let displayCurrency = settingsService.mainCurrency
     let assetCurrency = asset.currency.isEmpty ? displayCurrency : asset.currency
     let needsConversion = assetCurrency.lowercased() != displayCurrency.lowercased()
 
@@ -192,9 +241,37 @@ final class AssetDetailViewModel {
       )
     }
     .sorted { $0.date < $1.date }
+    var portfolioShareHistory: [AssetPortfolioShareEntry] = []
+    var portfolioShareLoadError: String?
+    if !history.isEmpty {
+      do {
+        portfolioShareHistory = try loadPortfolioShares(displayCurrency: displayCurrency)
+      } catch {
+        portfolioShareLoadError = error.localizedDescription
+      }
+    }
     refresh.publish {
       self.isDifferentCurrency = needsConversion
       self.valueHistory = history
+      self.portfolioShareHistory = portfolioShareHistory
+      self.portfolioShareLoadError = portfolioShareLoadError
+    }
+  }
+
+  private func loadPortfolioShares(displayCurrency: String) throws -> [AssetPortfolioShareEntry] {
+    let snapshots = try fetchModels(
+      FetchDescriptor<Snapshot>(sortBy: [SortDescriptor(\.date)]),
+      from: fetcher, operation: "load asset portfolio shares")
+    let assetID = asset.id
+    return snapshots.map { snapshot in
+      guard let value = snapshot.assetValues?.first(where: { $0.asset?.id == assetID }) else {
+        return AssetPortfolioShareEntry(date: snapshot.date, isRecorded: false, percentage: nil)
+      }
+      let total = CurrencyConversionService.totalValue(
+        for: snapshot, displayCurrency: displayCurrency, exchangeRate: snapshot.exchangeRate)
+      let share = CurrencyConversionService.portfolioShare(
+        for: value, in: snapshot, displayCurrency: displayCurrency, convertedTotal: total)
+      return AssetPortfolioShareEntry(date: snapshot.date, isRecorded: true, percentage: share)
     }
   }
 

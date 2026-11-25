@@ -173,19 +173,9 @@ final class AssetListViewModel {
     for assetValue in latestSnapshot.assetValues ?? [] {
       guard let asset = assetValue.asset else { continue }
       let nativeValue = assetValue.marketValue
-      let portfolioPercentage: Decimal? = total.flatMap { total in
-        guard total > 0 else { return nil }
-        let currency = asset.currency.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard
-          let convertedValue = CurrencyConversionService.convert(
-            value: nativeValue,
-            from: currency.isEmpty ? displayCurrency : currency,
-            to: displayCurrency,
-            using: exchangeRate,
-            forSnapshotDate: latestSnapshot.date)
-        else { return nil }
-        return convertedValue / total * 100
-      }
+      let portfolioPercentage = CurrencyConversionService.portfolioShare(
+        for: assetValue, in: latestSnapshot, displayCurrency: displayCurrency, convertedTotal: total
+      )
       lookup[asset.id] = (nativeValue, portfolioPercentage)
     }
     return lookup

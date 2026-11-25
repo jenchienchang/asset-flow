@@ -54,6 +54,12 @@ The value history section shows how the asset's value has changed over time.
 
 ![Asset detail](../../assets/images/asset-detail.png)
 
+### Portfolio Share
+
+This chart shows how much of the entire portfolio the asset represents at each snapshot. Use its time range selector to zoom in and hover over a point to see its date and percentage.
+
+If a snapshot omits the asset, the line breaks at that date. A recorded zero appears at 0% when the portfolio total is positive and the required exchange rates are available. When the chart has points to plot, dashed markers identify recorded values whose shares could not be calculated. If none of the recorded shares in the selected period can be calculated, the chart lists the affected snapshot dates.
+
 ## Deleting Assets
 
 Assets can only be deleted when they have **no values in any snapshot**. If the asset still has recorded values, the delete button will be disabled with an explanation.

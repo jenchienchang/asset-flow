@@ -35,6 +35,7 @@ struct AssetDetailView: View {
   @State private var showSaveError = false
   @State private var saveErrorMessage = ""
   @State private var valueChartRange: ChartTimeRange = .all
+  @State private var portfolioShareChartRange: ChartTimeRange = .all
   @State private var editingAssetValue: SnapshotAssetValue?
   @State private var showUnavailableDates = false
   #if DEBUG
@@ -59,6 +60,7 @@ struct AssetDetailView: View {
     Form {
       editableFieldsSection
       valueHistorySection
+      portfolioShareSection
       deleteSection
     }
     .formStyle(.grouped)
@@ -410,6 +412,25 @@ struct AssetDetailView: View {
         .padding(-1)
         .clipped()
       }
+    }
+  }
+
+  // MARK: - Portfolio Share Section
+
+  private var portfolioShareSection: some View {
+    Section {
+      if let error = viewModel.portfolioShareLoadError {
+        Text(error)
+          .foregroundStyle(.secondary)
+        Button("Retry") { viewModel.loadValueHistory() }
+      } else {
+        AssetPortfolioShareLineChart(
+          history: viewModel.portfolioShareHistory,
+          timeRange: $portfolioShareChartRange
+        )
+      }
+    } header: {
+      Text("Portfolio Share")
     }
   }
 

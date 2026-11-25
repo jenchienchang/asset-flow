@@ -49,6 +49,8 @@ The date boundaries, cash-flow signs, assumptions, and formulas belong in [`Busi
 
 [`CurrencyConversionService.swift`](../AssetFlow/Services/CurrencyConversionService.swift) converts snapshot amounts using the selected display currency and the snapshot's exchange-rate record. Empty asset or cash-flow currency means the current display currency for conversion; it is distinct from an unavailable rate.
 
+The Assets list and asset detail use the same portfolio-share calculation. It returns an optional percentage and only returns a finite result. See [Asset Portfolio Share](BusinessLogic.md#asset-portfolio-share).
+
 `totalValueReport(for:displayCurrency:exchangeRate:)` and `netCashFlowReport(for:displayCurrency:exchangeRate:)` return a `CurrencyConversionReport`:
 
 | Field                              | Meaning                                                                                                                                                |

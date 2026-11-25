@@ -256,6 +256,27 @@ enum CurrencyConversionService {
     ).convertedTotal
   }
 
+  /// Calculates one recorded asset's percentage of a complete converted snapshot total.
+  static func portfolioShare(
+    for assetValue: SnapshotAssetValue,
+    in snapshot: Snapshot,
+    displayCurrency: String,
+    convertedTotal: Decimal?
+  ) -> Decimal? {
+    guard let convertedTotal, convertedTotal.isFinite, convertedTotal > 0 else { return nil }
+    let currency = effectiveCurrency(assetValue.asset?.currency, displayCurrency: displayCurrency)
+    return convert(
+      value: assetValue.marketValue,
+      from: currency,
+      to: displayCurrency,
+      using: snapshot.exchangeRate,
+      forSnapshotDate: snapshot.date
+    ).flatMap { value in
+      let share = value / convertedTotal * 100
+      return share.isFinite ? share : nil
+    }
+  }
+
   /// Computes net cash flow for a snapshot, converting each operation's amount
   /// from its currency to the display currency.
   static func netCashFlow(
