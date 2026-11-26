@@ -42,6 +42,8 @@ Before importing, you can fine-tune how the data is brought in:
     - Select which platforms to copy forward from.
     - Each option shows the asset count and source snapshot date.
 
+You can leave assets you no longer hold out of the CSV. When you create a new snapshot, **Copy Forward** is on by default and preselects eligible platforms. If the CSV omits an entire platform and you want its omitted holdings to count as zero, deselect that platform or turn off **Copy Forward** before importing. AssetFlow counts balances still missing from the snapshot as zero in totals and value charts. If you import a date in batches, totals and charts reflect the holdings recorded so far.
+
 ![Configure import](../../assets/images/import-csv-configure.png)
 
 ### Step 3: Review & Import

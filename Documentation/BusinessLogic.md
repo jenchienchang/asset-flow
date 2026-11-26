@@ -4,7 +4,7 @@ AssetFlow derives portfolio values, performance, and allocation plans from dated
 
 ## Core Concept: Snapshot-Based Portfolio Model
 
-A snapshot contains only asset values and external cash flows recorded for its date. A missing asset entry is absent, not zero, and values never carry forward automatically. A user may explicitly seed a new snapshot from a prior one in Bulk Entry or copy selected prior-platform values during CSV import. Snapshots can later be edited or deleted; an import into an existing date may add records but cannot silently replace a recorded nonzero asset value or an existing cash flow.
+A snapshot contains only asset values and external cash flows recorded for its date. For totals and value charts, an omitted asset contributes a derived zero in native and display currencies. The zero needs no exchange rate or stored row. Individual asset charts start at the first saved balance, including a saved zero, and use the snapshot timeline from that date onward. Dates without a snapshot have no observation. Omission remains distinct from a saved zero for editing and stale-asset filtering. A user may explicitly seed a new snapshot from a prior one in Bulk Entry or copy selected prior-platform values during CSV import. Snapshots can later be edited or deleted; an import into an existing date may add records but cannot silently replace a recorded nonzero asset value or an existing cash flow.
 
 ## Asset Identity and Matching
 
@@ -46,9 +46,9 @@ A missing rate disables the affected converted result, not unrelated metrics. Th
 
 ### Asset Portfolio Share
 
-An asset's share at a snapshot is its converted value divided by that snapshot's full converted portfolio total, expressed as a percentage. The Assets list uses the latest snapshot. Asset detail evaluates the share across the snapshot timeline. Grouping and filtering the Assets list have no effect on the denominator.
+An asset's share at a snapshot is its converted value divided by that snapshot's full converted portfolio total, expressed as a percentage. The Assets list uses the latest snapshot. Asset detail evaluates the share from the asset's first saved balance onward. Grouping and filtering the Assets list have no effect on the denominator.
 
-An asset absent from a snapshot has no share at that date. A recorded zero yields 0% when the total is positive and the required asset exchange rates are available. Shares are unavailable when the converted total is zero, negative, or non-finite, a required rate is unavailable, or the share calculation produces a non-finite result. Signed asset values can yield shares below 0% or above 100% when the total is positive.
+The asset share chart plots 0% for an omitted asset when the converted portfolio total is available, finite, and positive. A recorded zero yields 0% when that same total is usable and the required asset exchange rates are available. Shares are unavailable when the converted total is zero, negative, or non-finite, a required rate is unavailable, or the share calculation produces a non-finite result. Signed asset values can yield shares below 0% or above 100% when the total is positive.
 
 ### Category Allocation
 
@@ -60,6 +60,8 @@ category share (%) = category value / converted portfolio total × 100
 ```
 
 Uncategorized assets form their own group. A category with no recorded assets has zero value and a 0% share when the total is positive. If every recorded asset is uncategorized, that group has 100% of a positive total. For a zero or negative total, or incomplete asset conversion, a meaningful share is unavailable rather than inferred from a partial or mixed-currency total.
+
+In Dashboard Category History, each series begins at the first saved balance for any holding in the group, including a saved zero. Both chart modes use this starting date. Later snapshots with no recorded holdings in the group use the zero-value and share rules above.
 
 ## Portfolio Performance
 

@@ -32,7 +32,7 @@ struct AssetPortfolioShareLineChart: View {
 
       let visibleHistory = ChartDataService.filter(history, range: timeRange)
       let chart = AssetPortfolioShareChartData(history: visibleHistory)
-      let uncalculatedDates = chart.unavailableRecordedDates
+      let uncalculatedDates = chart.unavailableDates
 
       if chart.points.isEmpty {
         ChartEmptyMessage(
@@ -99,17 +99,16 @@ struct AssetPortfolioShareLineChart: View {
             .font(.caption2)
           Text(point.percentage.formattedPercentage())
             .font(.caption.bold())
+          if !point.isRecorded {
+            Text("No balance recorded · counted as zero")
+              .font(.caption2)
+          }
         }
-      },
-      yDomain: { minimum, maximum in
-        guard minimum == maximum else { return (minimum, maximum) }
-        let padding = max(abs(minimum) * 0.1, 1)
-        return (minimum - padding, maximum + padding)
       },
       xDomain: xDomain,
       unavailableDates: chart.unavailableDates,
       extraContent: {
-        ForEach(chart.unavailableRecordedDates, id: \.self) { date in
+        ForEach(chart.unavailableDates, id: \.self) { date in
           RuleMark(x: .value("Date", date))
             .foregroundStyle(.orange.opacity(0.6))
             .lineStyle(StrokeStyle(dash: [4, 4]))

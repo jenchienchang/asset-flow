@@ -72,7 +72,7 @@ Services include pure calculations, stateful app services, and operations that u
 
 - Single shared `ModelContainer` injected at app root
 - Routine model edits rely on SwiftData autosave; backup restore and Debug preview fixtures explicitly call `ModelContext.save()`
-- Snapshots contain only directly-recorded values; no carry-forward
+- Snapshots store directly recorded asset values. Totals and value charts count omitted balances as zero at existing snapshot dates, without persisting zero rows. Individual asset charts start at the first saved balance, including a saved zero. An omitted balance after that date plots at 0% when the converted portfolio total is available and positive. See [`BusinessLogic.md`](../Documentation/BusinessLogic.md#core-concept-snapshot-based-portfolio-model).
 
 ## SwiftUI Pitfalls
 

@@ -27,19 +27,31 @@ struct AssetValueHistoryEntry: Identifiable {
   let snapshotAssetValue: SnapshotAssetValue
 }
 
+struct AssetValueChartEntry: Identifiable, ChartFilterable {
+  let date: Date
+  let marketValue: Decimal
+  let convertedMarketValue: Decimal?
+  let isRecorded: Bool
+
+  var id: Date { date }
+  var chartDate: Date { date }
+}
+
 /// Values prepared for the converted asset chart after applying its time range.
 struct AssetConvertedChartPoint: Identifiable {
-  let id: PersistentIdentifier
   let date: Date
   let value: Decimal
   let segment: Int
+  let isRecorded: Bool
+
+  var id: Date { date }
 }
 
 struct AssetConvertedChartData {
   let points: [AssetConvertedChartPoint]
   let unavailableDates: [Date]
 
-  init(history: [AssetValueHistoryEntry]) {
+  init(history: [AssetValueChartEntry]) {
     var convertedPoints: [AssetConvertedChartPoint] = []
     var unavailableDates: [Date] = []
     var segment = 0
@@ -51,10 +63,10 @@ struct AssetConvertedChartData {
       }
       convertedPoints.append(
         AssetConvertedChartPoint(
-          id: entry.id,
           date: entry.date,
           value: converted,
-          segment: segment
+          segment: segment,
+          isRecorded: entry.isRecorded
         ))
     }
     points = convertedPoints
@@ -75,33 +87,31 @@ struct AssetPortfolioShareChartData {
     let date: Date
     let percentage: Decimal
     let segment: Int
+    let isRecorded: Bool
 
     var id: Date { date }
   }
 
   let points: [Point]
   let unavailableDates: [Date]
-  let unavailableRecordedDates: [Date]
 
   init(history: [AssetPortfolioShareEntry]) {
     var points: [Point] = []
     var unavailableDates: [Date] = []
-    var unavailableRecordedDates: [Date] = []
     var segment = 0
     for entry in history {
       guard let percentage = entry.percentage else {
         unavailableDates.append(entry.date)
-        if entry.isRecorded {
-          unavailableRecordedDates.append(entry.date)
-        }
         segment += 1
         continue
       }
-      points.append(Point(date: entry.date, percentage: percentage, segment: segment))
+      points.append(
+        Point(
+          date: entry.date, percentage: percentage, segment: segment,
+          isRecorded: entry.isRecorded))
     }
     self.points = points
     self.unavailableDates = unavailableDates
-    self.unavailableRecordedDates = unavailableRecordedDates
   }
 }
 
@@ -130,8 +140,9 @@ final class AssetDetailViewModel {
   var editedCategory: Category?
   var editedCurrency: String
   var valueHistory: [AssetValueHistoryEntry] = []
+  private(set) var valueChartHistory: [AssetValueChartEntry] = []
   private(set) var portfolioShareHistory: [AssetPortfolioShareEntry] = []
-  private(set) var portfolioShareLoadError: String?
+  private(set) var chartLoadError: String?
 
   /// Value history in the order used by the detail table, newest snapshot first.
   var valueHistoryNewestFirst: [AssetValueHistoryEntry] {
@@ -191,7 +202,7 @@ final class AssetDetailViewModel {
 
   // MARK: - Value History
 
-  /// Loads the value history from directly recorded snapshot asset values (no carry-forward).
+  /// Loads recorded values for editing and derives chart points across the snapshot timeline.
   ///
   /// Uses `ObservedRefresh` to track source reads and publish derived results. Any `@Observable`/`@Model`
   /// property change automatically triggers a reload.
@@ -241,38 +252,59 @@ final class AssetDetailViewModel {
       )
     }
     .sorted { $0.date < $1.date }
+    var valueChartHistory: [AssetValueChartEntry] = []
     var portfolioShareHistory: [AssetPortfolioShareEntry] = []
-    var portfolioShareLoadError: String?
-    if !history.isEmpty {
-      do {
-        portfolioShareHistory = try loadPortfolioShares(displayCurrency: displayCurrency)
-      } catch {
-        portfolioShareLoadError = error.localizedDescription
-      }
+    var chartLoadError: String?
+    do {
+      (valueChartHistory, portfolioShareHistory) = try loadChartHistories(
+        recordedValues: history, displayCurrency: displayCurrency)
+    } catch {
+      chartLoadError = error.localizedDescription
     }
     refresh.publish {
       self.isDifferentCurrency = needsConversion
       self.valueHistory = history
+      self.valueChartHistory = valueChartHistory
       self.portfolioShareHistory = portfolioShareHistory
-      self.portfolioShareLoadError = portfolioShareLoadError
+      self.chartLoadError = chartLoadError
     }
   }
 
-  private func loadPortfolioShares(displayCurrency: String) throws -> [AssetPortfolioShareEntry] {
-    let snapshots = try fetchModels(
-      FetchDescriptor<Snapshot>(sortBy: [SortDescriptor(\.date)]),
-      from: fetcher, operation: "load asset portfolio shares")
-    let assetID = asset.id
-    return snapshots.map { snapshot in
-      guard let value = snapshot.assetValues?.first(where: { $0.asset?.id == assetID }) else {
-        return AssetPortfolioShareEntry(date: snapshot.date, isRecorded: false, percentage: nil)
-      }
+  private func loadChartHistories(
+    recordedValues: [AssetValueHistoryEntry], displayCurrency: String
+  ) throws -> ([AssetValueChartEntry], [AssetPortfolioShareEntry]) {
+    guard let firstRecordedDate = recordedValues.first?.date else { return ([], []) }
+    let snapshots = try SnapshotSummaryService.fetchSnapshots(using: fetcher)
+    let valuesByDate = Dictionary(uniqueKeysWithValues: recordedValues.map { ($0.date, $0) })
+    var values: [AssetValueChartEntry] = []
+    var shares: [AssetPortfolioShareEntry] = []
+
+    for snapshot in snapshots.drop(while: { $0.date < firstRecordedDate }) {
+      let date = snapshot.date
+      let recorded = valuesByDate[date]
+      // An omission counts as zero. A recorded value with an unavailable conversion stays nil.
+      values.append(
+        AssetValueChartEntry(
+          date: date, marketValue: recorded?.marketValue ?? 0,
+          convertedMarketValue: recorded == nil ? 0 : recorded?.convertedMarketValue,
+          isRecorded: recorded != nil))
+
       let total = CurrencyConversionService.totalValue(
         for: snapshot, displayCurrency: displayCurrency, exchangeRate: snapshot.exchangeRate)
-      let share = CurrencyConversionService.portfolioShare(
-        for: value, in: snapshot, displayCurrency: displayCurrency, convertedTotal: total)
-      return AssetPortfolioShareEntry(date: snapshot.date, isRecorded: true, percentage: share)
+      let share: Decimal?
+      if let recorded {
+        share = CurrencyConversionService.portfolioShare(
+          for: recorded.snapshotAssetValue, in: snapshot, displayCurrency: displayCurrency,
+          convertedTotal: total)
+      } else if let total, total.isFinite, total > 0 {
+        share = 0
+      } else {
+        share = nil
+      }
+      shares.append(
+        AssetPortfolioShareEntry(date: date, isRecorded: recorded != nil, percentage: share))
     }
+    return (values, shares)
   }
 
   // MARK: - Edit Asset Value

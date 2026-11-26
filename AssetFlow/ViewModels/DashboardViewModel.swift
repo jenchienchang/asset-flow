@@ -562,25 +562,23 @@ class DashboardViewModel {
       }
       return
     }
+    var categoriesWithHistory: Set<String> = []
     var valueHistory: [String: [DashboardDataPoint]] = [:]
-    for snapshot in sortedSnapshots {
-      guard let catValues = categoryValuesCache[snapshot.id] else { continue }
-      let date = snapshot.date
-      for (categoryName, value) in catValues {
-        valueHistory[categoryName, default: []].append(DashboardDataPoint(date: date, value: value))
-      }
-    }
-
     var allocationHistory: [String: [DashboardDataPoint]] = [:]
     for snapshot in sortedSnapshots {
       let total = snapshotTotal(for: snapshot)
-      guard total > 0, let catValues = categoryValuesCache[snapshot.id] else { continue }
+      guard let catValues = categoryValuesCache[snapshot.id] else { continue }
       let date = snapshot.date
-      for categoryName in valueHistory.keys {
-        let percentage = CalculationService.categoryAllocation(
-          categoryValue: catValues[categoryName, default: 0], totalValue: total)
-        allocationHistory[categoryName, default: []].append(
-          DashboardDataPoint(date: date, value: percentage))
+      categoriesWithHistory.formUnion(catValues.keys)
+      for categoryName in categoriesWithHistory {
+        let value = catValues[categoryName, default: 0]
+        valueHistory[categoryName, default: []].append(DashboardDataPoint(date: date, value: value))
+        if total > 0 {
+          let percentage = CalculationService.categoryAllocation(
+            categoryValue: value, totalValue: total)
+          allocationHistory[categoryName, default: []].append(
+            DashboardDataPoint(date: date, value: percentage))
+        }
       }
     }
 

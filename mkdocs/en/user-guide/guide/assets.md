@@ -47,8 +47,8 @@ All properties are editable directly in the detail view:
 The value history section shows how the asset's value has changed over time.
 
 - **Time range selector** — choose from **All**, **1Y**, **3M**, or **1M** to zoom in on a specific period.
-- **Line chart** — a visual plot of the asset's value over time. Hover over any point to see a tooltip with the exact date and value.
-- **Show Converted Value** toggle — appears when the asset currency differs from your display currency. Converted mode plots only values with usable rates; switch back to see the complete recorded history in the asset's currency.
+- **Line chart** — starts at the asset's first saved balance, including a saved zero. If a later snapshot omits the asset, the chart plots zero and identifies it in the tooltip. Dates without a snapshot have no point.
+- **Show Converted Value** toggle — appears when the asset currency differs from your display currency. Recorded values need usable rates to appear in converted mode. Omitted assets still plot as zero.
 - **Missing exchange rates** — when some converted points are available, missing-rate dates have dashed markers and split the line. A warning shows the number of affected dates and opens their list. If no values can be converted in the selected period, an unavailable message replaces the chart.
 - **Value history table** — lists every recorded value with Date and Market Value, plus Converted Value when the currencies differ. An unavailable conversion appears as an em dash. Double-click or right-click a row to edit the value for that snapshot.
 
@@ -56,9 +56,9 @@ The value history section shows how the asset's value has changed over time.
 
 ### Portfolio Share
 
-This chart shows how much of the entire portfolio the asset represents at each snapshot. Use its time range selector to zoom in and hover over a point to see its date and percentage.
+This chart shows how much of the entire portfolio the asset represents from its first saved balance onward. Use its time range selector to zoom in and hover over a point to see its date and percentage.
 
-If a snapshot omits the asset, the line breaks at that date. A recorded zero appears at 0% when the portfolio total is positive and the required exchange rates are available. When the chart has points to plot, dashed markers identify recorded values whose shares could not be calculated. If none of the recorded shares in the selected period can be calculated, the chart lists the affected snapshot dates.
+If a snapshot omits the asset, the chart plots 0% when the converted portfolio total is available and positive. The tooltip identifies the zero as an omitted balance. Unavailable shares break the line and have dashed markers when there are points to plot. If no shares in the selected period can be calculated, the chart lists the affected snapshot dates.
 
 ## Deleting Assets
 

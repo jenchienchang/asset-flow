@@ -169,6 +169,7 @@ struct SingleSeriesLineChart<
     let yMin = yValues.min()!
     let yMax = yValues.max()!
     let domain = yDomain?(yMin, yMax) ?? (yMin, yMax)
+    let yPadding = domain.0 == domain.1 ? max(abs(domain.0) * 0.1, 1) : 0.0
     return Chart {
       extraContent
 
@@ -203,7 +204,7 @@ struct SingleSeriesLineChart<
       }
     }
     .chartXScale(domain: xDomain ?? firstDate...lastDate)
-    .chartYScale(domain: domain.0...domain.1)
+    .chartYScale(domain: (domain.0 - yPadding)...(domain.1 + yPadding))
     .chartYAxis {
       AxisMarks { value in
         AxisGridLine()

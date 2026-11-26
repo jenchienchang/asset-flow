@@ -180,13 +180,17 @@ struct AssetDetailView: View {
 
   // MARK: - Value History Section
 
-  private var filteredValueHistory: [AssetValueHistoryEntry] {
-    ChartDataService.filter(viewModel.valueHistory, range: valueChartRange)
+  private var filteredValueHistory: [AssetValueChartEntry] {
+    ChartDataService.filter(viewModel.valueChartHistory, range: valueChartRange)
   }
 
   private var valueHistorySection: some View {
     Section {
-      if viewModel.valueHistory.isEmpty {
+      if let error = viewModel.chartLoadError {
+        Text(error)
+          .foregroundStyle(.secondary)
+        Button("Retry") { viewModel.loadValueHistory() }
+      } else if viewModel.valueChartHistory.isEmpty {
         Text("No recorded values")
           .foregroundStyle(.secondary)
       } else {
@@ -224,6 +228,10 @@ struct AssetDetailView: View {
                     .font(.caption2)
                   Text(point.value.formatted(currency: displayCurrency))
                     .font(.caption.bold())
+                  if !point.isRecorded {
+                    Text("No balance recorded · counted as zero")
+                      .font(.caption2)
+                  }
                 }
               },
               xDomain: firstDate < lastDate ? firstDate...lastDate : nil,
@@ -285,11 +293,16 @@ struct AssetDetailView: View {
                   .font(.caption2)
                 Text(entry.marketValue.formatted(currency: effectiveCurrency))
                   .font(.caption.bold())
+                if !entry.isRecorded {
+                  Text("No balance recorded · counted as zero")
+                    .font(.caption2)
+                }
               }
             }
           )
         }
-
+      }
+      if !viewModel.valueHistory.isEmpty {
         valueHistoryTable
       }
     } header: {
@@ -417,20 +430,17 @@ struct AssetDetailView: View {
 
   // MARK: - Portfolio Share Section
 
+  @ViewBuilder
   private var portfolioShareSection: some View {
-    Section {
-      if let error = viewModel.portfolioShareLoadError {
-        Text(error)
-          .foregroundStyle(.secondary)
-        Button("Retry") { viewModel.loadValueHistory() }
-      } else {
+    if viewModel.chartLoadError == nil {
+      Section {
         AssetPortfolioShareLineChart(
           history: viewModel.portfolioShareHistory,
           timeRange: $portfolioShareChartRange
         )
+      } header: {
+        Text("Portfolio Share")
       }
-    } header: {
-      Text("Portfolio Share")
     }
   }
 

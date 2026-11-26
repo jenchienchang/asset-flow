@@ -3671,6 +3671,17 @@
         }
       }
     },
+    "No balance recorded · counted as zero" : {
+      "comment" : "A chart tooltip for a snapshot where the asset has no recorded balance.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未記錄餘額・以零計算"
+          }
+        }
+      }
+    },
     "No converted values for selected period" : {
       "comment" : "Asset value history chart when every conversion in the selected period lacks a historical exchange rate.",
       "localizations" : {

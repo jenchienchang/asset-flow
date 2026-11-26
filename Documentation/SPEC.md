@@ -42,7 +42,7 @@ A snapshot represents the best-known portfolio state at a specific date.
 
 1. The CSV file does NOT contain a date. The user explicitly selects a date when importing.
 1. An import may add records to the snapshot for its selected date, but it must not silently replace a recorded nonzero asset value or an existing cash flow. An existing zero-value asset entry is a placeholder that an asset CSV import may replace (Section 4.6). Users may also edit or delete snapshots explicitly (Section 8).
-1. A snapshot contains only directly-recorded SnapshotAssetValues. There is no automatic carry-forward. Users can pre-populate values from prior snapshots via "Bulk Entry" (manual creation) or the copy-forward option during CSV import.
+1. A snapshot stores only directly recorded asset values. For portfolio totals and value charts, an asset omitted from an existing snapshot counts as zero without creating a stored row. Dates without a snapshot have no chart point. Users can pre-populate values from prior snapshots via Bulk Entry or the copy-forward option during CSV import.
 1. Bulk Entry CSV imports replace their own draft rows atomically, without changing the saved snapshot until the user saves the draft (Section 4.1).
 
 ______________________________________________________________________
@@ -165,8 +165,8 @@ ______________________________________________________________________
 
 **Asset detail view:**
 
-- Value history across snapshots (newest first in the table and chronological in the chart)
-- Portfolio Share chart showing the asset's share of the full converted portfolio over time, with its own time range selector. A snapshot that omits the asset or has an unavailable share interrupts the line. See [Asset Portfolio Share](BusinessLogic.md#asset-portfolio-share).
+- Value History and Portfolio Share start at the first saved balance, including a saved zero, and use existing snapshot dates from then on. Both charts stay empty for an asset with no saved balance. The newest-first table shows editable recorded values.
+- Value History plots zero for later omissions in native and converted modes. Portfolio Share plots 0% for later omissions when the converted portfolio total is available and positive. An unavailable share interrupts the line. See [Asset Portfolio Share](BusinessLogic.md#asset-portfolio-share).
 - Asset name (editable)
 - Platform (editable)
 - Category assignment (editable)
@@ -725,7 +725,7 @@ ______________________________________________________________________
 - Legend with category names
 - Toggle individual categories on/off
 - Defaults to Value. Allocation % shows each category's share of the full converted portfolio at each snapshot with a positive total. Hiding categories only changes which lines are visible.
-- A snapshot with a positive total plots 0% for a category with no recorded holdings. The chart omits lines whose entire allocation history is zero.
+- Both modes start each category's series at the first snapshot with a saved balance for any asset in that category, including a saved zero. At later snapshots with no recorded holdings in the category, Value plots zero and Allocation % plots 0% when the converted portfolio total is positive. The chart omits all-zero series.
 - Unassigned assets form their own series, including when a user-created category is named Uncategorized.
 - Both metrics measure the selected time range from the latest portfolio snapshot. Switching metrics preserves the selection and category visibility.
 - Hover identifies the date and shows available values or percentages for that date. No click-to-navigate behavior.
@@ -868,6 +868,7 @@ The following outcomes are acceptance criteria for the product behavior describe
 1. A user can import assets and external cash flows from more than one platform. File-level parsing errors block import; a preview-row conflict stops blocking when that row is excluded. A failed Bulk Entry CSV replacement leaves prior draft data intact. Category edits offer Save, Discard, or Cancel on navigation; Bulk Entry and import drafts warn before discard.
 1. Category creation, editing, saved ordering, percentage goals, minimums, and import apply modes produce the outcomes in Sections 3–5. The Assets list can hide stale assets without hiding explicit zero-value entries or changing stored data.
 1. Converted totals and category shares use the selected display currency and date-applicable rates. Missing asset rates leave the affected single-currency total unavailable; missing cash-flow rates leave affected returns unavailable; missing goal rates leave affected rebalancing unavailable. Available native-currency amounts remain separate.
+1. Asset charts start at the first saved balance. When a later snapshot omits a holding, Asset Value History plots zero for that date and Asset Portfolio Share plots 0% if the converted portfolio total is available and positive. Dashboard Category Value History sums the recorded holdings in each category and plots zero when a snapshot after the category's first recorded holding omits all holdings in that category. The asset value history table contains only saved rows.
 1. Growth, Modified Dietz period return, cumulative TWR, and CAGR use the relevant snapshots and cash flows as described in Section 10. Insufficient history, invalid denominators, or missing required rates produce an unavailable result rather than a misleading number.
 1. Rebalancing preserves protected holdings, funds minimum requirements before optional percentage changes, and reports infeasible or unavailable plans without suggested transfers. The preview never writes asset values or executes trades.
 1. Export and restore preserve the records and settings covered by the backup format. A malformed archive or failed restore leaves the existing database and settings intact; successful restore refreshes the displayed data.

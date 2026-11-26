@@ -836,20 +836,20 @@ struct DashboardViewModelTests {
     #expect(viewModel.categoryValueHistory["Equities"]?.map(\.value) == [75, 75, 0])
   }
 
-  @Test(
-    "Category allocation is zero when a positive-total snapshot has no holdings in that category")
-  func categoryAllocationHistoryIncludesZeroBetweenHoldings() {
+  @Test("Category trends start at the first saved balance and include later omissions")
+  func categoryHistoriesStartAtFirstSavedBalance() {
     let tc = createTestContext()
     let equities = Category(name: "Equities")
     tc.context.insert(equities)
-    let dates = (1...3).map { makeDate(year: 2025, month: $0, day: 1) }
+    let dates = (1...6).map { makeDate(year: 2025, month: $0, day: 1) }
+    let equityBalances: [Decimal?] = [nil, 0, 40, nil, 40, nil]
 
-    for (index, date) in dates.enumerated() {
+    for (date, equityBalance) in zip(dates, equityBalances) {
       var assets: [(String, String, Decimal, AssetFlow.Category?)] = [
-        ("Cash", "Bank", index == 1 ? 100 : 60, nil)
+        ("Cash", "Bank", 100 - (equityBalance ?? 0), nil)
       ]
-      if index != 1 {
-        assets.append(("AAPL", "Firstrade", 40, equities))
+      if let equityBalance {
+        assets.append(("AAPL", "Firstrade", equityBalance, equities))
       }
       createSnapshot(in: tc.context, date: date, assets: assets)
     }
@@ -857,10 +857,14 @@ struct DashboardViewModelTests {
     let viewModel = DashboardViewModel(modelContext: tc.context)
     viewModel.loadData()
 
-    let points = viewModel.categoryAllocationHistory["Equities"]
-    #expect(points?.map(\.date) == dates)
-    #expect(points?.map(\.value) == [40, 0, 40])
-    #expect(viewModel.categoryValueHistory["Equities"]?.map(\.value) == [40, 40])
+    let allocations = viewModel.categoryAllocationHistory["Equities"]
+    #expect(allocations?.map(\.date) == Array(dates.dropFirst()))
+    #expect(allocations?.map(\.value) == [0, 40, 0, 40, 0])
+    let values = viewModel.categoryValueHistory["Equities"]
+    #expect(values?.map(\.date) == Array(dates.dropFirst()))
+    #expect(values?.map(\.value) == [0, 40, 0, 40, 0])
+    #expect(viewModel.categoryValueHistory[""]?.map(\.date) == dates)
+    #expect(viewModel.categoryAllocationHistory[""]?.map(\.date) == dates)
   }
 
   @Test("A category named Uncategorized has a separate history from unassigned assets")

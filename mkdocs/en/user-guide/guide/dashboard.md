@@ -33,7 +33,7 @@ The Dashboard includes several interactive charts to help you visualize your por
 - **Category Allocation Pie Chart** — see how your portfolio is divided across categories. Click a category slice to jump directly to that category's detail page.
 - **Portfolio Value Line Chart** — tracks your total portfolio value over time. Click any data point to navigate to that snapshot.
 - **Cumulative TWR Line Chart** — shows your time-weighted returns over time, so you can see how your investment performance has trended.
-- **Category History** — select **Value** to see each category's market value over time or **Allocation %** to see its share of the whole portfolio. Use the legend to show or hide individual categories.
+- **Category History** — select **Value** to see each category's market value over time or **Allocation %** to see its share of the whole portfolio. Each category starts at its first saved holding balance, including a saved zero. Later snapshots with no recorded holdings in the category plot zero for **Value** and 0% for **Allocation %** when the portfolio total is positive. Use the legend to show or hide individual categories.
 
 All charts support **hover tooltips** — just move your cursor over any data point to see the exact date and value.
 
