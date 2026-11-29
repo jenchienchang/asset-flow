@@ -299,7 +299,7 @@ class ImportViewModel {
 
   private func apply(_ preparation: CSVImportPreparation, previewWidths: [CGFloat] = []) {
     switch preparation {
-    case .parsedAsset(let data, let result):
+    case .parsedAsset(let data, let result, _):
       selectedFileData = data
       applyAssetCSVResult(result)
       hasUnsavedChanges = true

@@ -135,6 +135,18 @@ final class PlatformDetailViewModel {
     editedName = platform.name
   }
 
+  func saveAssetCSVMapping(_ mapping: CSVColumnMapping?) throws {
+    if modelContext.hasChanges { try modelContext.save() }
+    do {
+      try modelContext.transaction {
+        try platform.setAssetCSVMapping(mapping)
+      }
+    } catch {
+      modelContext.rollback()
+      throw error
+    }
+  }
+
   // MARK: - Private Helpers
 
   private func fetchAllAssets() throws -> [Asset] {

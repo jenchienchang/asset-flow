@@ -88,6 +88,10 @@ struct CSVImportResult {
   }
 
   var feedback: CSVImportFeedback {
+    feedback(usedSavedMapping: false)
+  }
+
+  func feedback(usedSavedMapping: Bool) -> CSVImportFeedback {
     let formatted = formattedResult()
     let severity: CSVImportFeedback.Severity
     if hasErrors {
@@ -97,7 +101,13 @@ struct CSVImportResult {
     } else {
       severity = .success
     }
-    return CSVImportFeedback(severity: severity, message: formatted.message)
+    var message = formatted.message
+    if usedSavedMapping && !hasErrors {
+      message +=
+        "\n\n"
+        + String(localized: "Used the saved CSV mapping for this platform.", table: "Snapshot")
+    }
+    return CSVImportFeedback(severity: severity, message: message)
   }
 
   /// Formats the import result into a user-facing title and message.
@@ -166,7 +176,7 @@ struct CSVImportResult {
 /// duplicate `.fileImporter` modifiers attached to the same view, so we
 /// use a single modifier and dispatch on this value.
 enum CSVImportTarget: Equatable {
-  case asset(platform: BulkEntryPlatform)
+  case asset(platform: BulkEntryPlatform, forceMappingReview: Bool = false)
   case cashFlow
 }
 

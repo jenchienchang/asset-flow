@@ -56,8 +56,11 @@ enum BackupFormatVersion: Int, CaseIterable, Sendable {
   case v3 = 3
   case v4 = 4
   case v5 = 5
+  case v6 = 6
 
-  nonisolated static let current = BackupFormatVersion.v5
+  nonisolated static let current = BackupFormatVersion.v6
+
+  nonisolated var hasPlatformRecords: Bool { rawValue >= Self.v5.rawValue }
 }
 
 struct BackupValidationIssue: Sendable {
@@ -191,12 +194,13 @@ struct BackupPlatformRecord: Sendable {
   let id: UUID
   let name: String
   let displayOrder: Int
+  let assetCSVMappingData: Data?
 }
 
 struct BackupAssetRecord: Sendable {
   let id: UUID
   let name: String
-  /// Populated only when decoding v1–v4 names. V5 uses platformID.
+  /// Populated only when decoding v1–v4 names. V5 and later use platformID.
   let legacyPlatformName: String
   let platformID: UUID?
   let categoryID: UUID?
@@ -258,7 +262,8 @@ enum BackupCSV {
 
   enum Platforms {
     nonisolated static let fileName = "platforms.csv"
-    nonisolated static let headers = ["id", "name", "displayOrder"]
+    nonisolated static let v5Headers = ["id", "name", "displayOrder"]
+    nonisolated static let headers = v5Headers + ["assetCSVMappingBase64"]
   }
 
   enum Assets {

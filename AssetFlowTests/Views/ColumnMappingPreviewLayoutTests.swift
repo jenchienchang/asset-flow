@@ -25,6 +25,22 @@ import Testing
 @Suite("ColumnMappingPreviewLayout Tests")
 @MainActor
 struct ColumnMappingPreviewLayoutTests {
+  @Test("Picker labels distinguish duplicate headers by position and identify blank headers")
+  func pickerAccessibilityLabels() {
+    let headers = ["Market Value", "Asset Name", " market value ", "", "  "]
+
+    let labels = ColumnMappingSheet.pickerAccessibilityLabels(headers: headers)
+
+    #expect(
+      labels == [
+        String(localized: "Column \(1): \("Market Value")", table: "Import"),
+        "Asset Name",
+        String(localized: "Column \(3): \("market value")", table: "Import"),
+        String(localized: "Column \(4)", table: "Import"),
+        String(localized: "Column \(5)", table: "Import"),
+      ])
+  }
+
   @Test("Preview takes its content width until the sheet reaches its cap")
   func intrinsicWidthAndHorizontalOverflow() throws {
     let short = previewHost(contentWidth: 180, contentHeight: 80)
@@ -229,7 +245,7 @@ struct ColumnMappingPreviewLayoutTests {
             preparedColumnWidths: columnWidths,
             initialMapping: [:],
             parentSize: CGSize(width: 1200, height: 800),
-            onConfirm: { _ in },
+            onConfirm: { _, _ in },
             onCancel: {})
         }
     }
@@ -247,7 +263,7 @@ struct ColumnMappingPreviewLayoutTests {
         preparedColumnWidths: columnWidths,
         initialMapping: [:],
         parentSize: parentSize,
-        onConfirm: { _ in },
+        onConfirm: { _, _ in },
         onCancel: {}))
     host.frame.size = host.fittingSize
     host.layoutSubtreeIfNeeded()

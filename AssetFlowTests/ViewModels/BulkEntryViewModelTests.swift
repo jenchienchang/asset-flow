@@ -1441,6 +1441,359 @@ struct BulkEntryViewModelTests {
 
   // MARK: - Column Mapping Integration
 
+  @Test(
+    "Confirming a mapping rejects an assignment to Platform and preserves CSV-sourced draft values")
+  func reservedPlatformMappingPreservesDraftValues() async throws {
+    let container = TestDataManager.createInMemoryContainer()
+    let context = container.mainContext
+    createSnapshotWithAssets(
+      context: context, date: makeDate(2026, 3, 1),
+      assets: [TestAssetData(name: "Stock A", platform: "Broker", currency: "USD", value: 100)])
+    let draft = BulkEntryViewModel(modelContext: context, date: makeDate(2026, 3, 2))
+    await draft.loadCSVForMapping(
+      data: Data("Asset Name,Market Value\nStock A,125".utf8), forPlatform: "Broker")
+    try #require(draft.rows.first?.source == .csv)
+    await draft.loadCSVForMapping(
+      data: Data("Platform,Total\nAnother Broker,600".utf8), forPlatform: "Broker")
+    try #require(draft.showColumnMappingSheet)
+    let mapping = CSVColumnMapping(
+      schema: .assetWithoutPlatform, columnMap: [.assetName: 0, .marketValue: 1],
+      rawHeaders: draft.pendingRawHeaders)
+
+    let result = await draft.confirmColumnMapping(mapping, remember: true)
+
+    #expect(
+      result?.errors == [
+        String(
+          localized:
+            "The Platform column is used to filter rows. Select a different column for the asset field.",
+          table: "Import")
+      ])
+    #expect(draft.rows.first?.newValueText == "125")
+    #expect(draft.rows.first?.source == .csv)
+  }
+
+  @Test(
+    "Bulk Entry direct import filters rows using a quoted Platform header with a trailing newline")
+  func directImportFiltersRowsWithQuotedPlatformHeader() async throws {
+    let container = TestDataManager.createInMemoryContainer()
+    let context = container.mainContext
+    createSnapshotWithAssets(
+      context: context, date: makeDate(2026, 3, 1),
+      assets: [TestAssetData(name: "Stock A", platform: "Broker", currency: "USD", value: 100)])
+    let draft = BulkEntryViewModel(modelContext: context, date: makeDate(2026, 3, 2))
+    let asset = try #require(draft.rows.first)
+    draft.updateRowValue(asset.id, to: "125")
+    let csv = Data(
+      "Asset Name,Market Value,\"Platform\n\"\nStock A,900,Another Broker\nCash,50,Broker".utf8)
+
+    await draft.loadCSVForMapping(data: csv, forPlatform: "Broker")
+
+    #expect(!draft.showColumnMappingSheet)
+    #expect(draft.rows.first { $0.assetName == "Stock A" }?.newValueText == "125")
+    #expect(draft.rows.first { $0.assetName == "Cash" }?.newValueText == "50")
+    #expect(draft.lastImportFeedback?.severity == .warning)
+    #expect(
+      draft.lastImportFeedback?.message.contains(
+        String(
+          localized: "\(1) assets skipped (platform mismatch): \("Stock A")", table: "Snapshot"))
+        == true)
+  }
+
+  @Test(
+    "Bulk Entry rejects duplicate Platform headers before changing draft values",
+    arguments: ["Platform,Platform", "Platform, platform "], ["Broker", ""])
+  func duplicatePlatformHeadersAreRejected(headers: String, platformName: String) async throws {
+    let container = TestDataManager.createInMemoryContainer()
+    let context = container.mainContext
+    createSnapshotWithAssets(
+      context: context, date: makeDate(2026, 3, 1),
+      assets: [TestAssetData(name: "Stock A", platform: platformName, currency: "USD", value: 100)])
+    let draft = BulkEntryViewModel(modelContext: context, date: makeDate(2026, 3, 2))
+    let asset = try #require(draft.rows.first)
+    draft.updateRowValue(asset.id, to: "125")
+    let csv = Data(
+      "Asset Name,Market Value,\(headers)\nStock A,900,\(platformName),Another Broker".utf8)
+
+    await draft.loadCSVForMapping(data: csv, forPlatform: platformName)
+
+    #expect(!draft.showColumnMappingSheet)
+    #expect(draft.rows.first?.newValueText == "125")
+    #expect(draft.lastImportFeedback?.severity == .error)
+    #expect(
+      draft.lastImportFeedback?.message.contains(
+        String(
+          localized: "Keep only one Platform column in the CSV, then try again.", table: "Import"))
+        == true)
+  }
+
+  @Test("Mapped asset imports skip balances for other platforms", arguments: [false, true])
+  func mappedAssetImportFiltersPlatform(reusesSavedMapping: Bool) async throws {
+    let container = TestDataManager.createInMemoryContainer()
+    let context = container.mainContext
+    createSnapshotWithAssets(
+      context: context, date: makeDate(2026, 3, 1),
+      assets: [
+        TestAssetData(name: "Stock A", platform: "Broker", currency: "USD", value: 100),
+        TestAssetData(name: "Stock B", platform: "Broker", currency: "USD", value: 200),
+      ])
+    let platform = try #require(context.fetch(FetchDescriptor<Platform>()).first)
+    let saved = CSVColumnMapping(
+      schema: .assetWithoutPlatform, columnMap: [.assetName: 0, .marketValue: 1],
+      rawHeaders: reusesSavedMapping
+        ? ["Asset Name", "Market Value", "Platform"] : ["Symbol", "Price"])
+    try platform.setAssetCSVMapping(saved)
+    let draft = BulkEntryViewModel(modelContext: context, date: makeDate(2026, 3, 2))
+    let csv = Data(
+      """
+      Asset Name, pLaTfOrM ,Market Value
+      Stock A,Another Broker,900
+      Other Stock,Another Broker,800
+      Stock B, broker ,250
+      Cash,,50
+      """.utf8)
+
+    await draft.loadCSVForMapping(data: csv, forPlatform: "Broker")
+    if reusesSavedMapping {
+      #expect(!draft.showColumnMappingSheet)
+    } else {
+      try #require(draft.showColumnMappingSheet)
+      let mapping = CSVColumnMapping(
+        schema: .assetWithoutPlatform, columnMap: [.assetName: 0, .marketValue: 2],
+        rawHeaders: draft.pendingRawHeaders)
+      let result = await draft.confirmColumnMapping(mapping)
+      #expect(result?.platformMismatches == ["Stock A", "Other Stock"])
+    }
+
+    #expect(draft.rows.first { $0.assetName == "Stock A" }?.newValueText == "")
+    #expect(draft.rows.first { $0.assetName == "Stock B" }?.newValueText == "250")
+    #expect(draft.rows.first { $0.assetName == "Cash" }?.newValueText == "50")
+    #expect(!draft.rows.contains { $0.assetName == "Other Stock" })
+    #expect(draft.lastImportFeedback?.severity == .warning)
+  }
+
+  @Test(
+    "A saved mapping imports reordered headers directly even after an unchecked different layout")
+  func savedMappingDirectlyImportsAfterUnrelatedOverride() async throws {
+    let container = TestDataManager.createInMemoryContainer()
+    let context = container.mainContext
+    createSnapshotWithAssets(
+      context: context, date: makeDate(2026, 3, 1),
+      assets: [TestAssetData(name: "Stock A", platform: "Broker", currency: "USD", value: 100)])
+    let platform = try #require(context.fetch(FetchDescriptor<Platform>()).first)
+    let saved = CSVColumnMapping(
+      schema: .assetWithoutPlatform, columnMap: [.assetName: 0, .marketValue: 1],
+      rawHeaders: ["Symbol", "Price"])
+    try platform.setAssetCSVMapping(saved)
+    let viewModel = BulkEntryViewModel(modelContext: context, date: makeDate(2026, 3, 2))
+
+    let otherCSV = Data("Ticker,Total\nStock A,150".utf8)
+    await viewModel.loadCSVForMapping(data: otherCSV, forPlatform: "Broker")
+    try #require(viewModel.showColumnMappingSheet)
+    let once = await viewModel.confirmColumnMapping(
+      CSVColumnMapping(
+        schema: .assetWithoutPlatform, columnMap: [.assetName: 0, .marketValue: 1],
+        rawHeaders: ["Ticker", "Total"]))
+    try #require(once?.totalImported == 1)
+
+    await viewModel.loadCSVForMapping(
+      data: Data("Price,Symbol\n200,Stock A".utf8), forPlatform: "Broker")
+    #expect(!viewModel.showColumnMappingSheet)
+    #expect(viewModel.rows.first?.newValueText == "200")
+    #expect(viewModel.lastImportFeedback?.severity == .success)
+    #expect(
+      viewModel.lastImportFeedback?.message.contains(
+        String(localized: "Used the saved CSV mapping for this platform.", table: "Snapshot"))
+        == true)
+
+    await viewModel.loadCSVForMapping(
+      data: Data("Symbol,Price\nStock A,250".utf8), forPlatform: "Broker")
+    #expect(!viewModel.showColumnMappingSheet)
+    #expect(viewModel.rows.first?.newValueText == "250")
+
+    await viewModel.loadCSVForMapping(
+      data: Data("Symbol,Price\nStock A,300".utf8), forPlatform: .persisted(platform),
+      forceMappingReview: true)
+    #expect(viewModel.showColumnMappingSheet)
+    #expect(viewModel.pendingPartialMapping == saved.columnMap)
+    #expect(!viewModel.pendingRememberMapping)
+    #expect(viewModel.pendingCSVReplacesValues)
+    #expect(viewModel.rows.first?.newValueText == "250")
+  }
+
+  @Test(
+    "A checked replacement suppresses the stored layout and survives cancelled and failed imports")
+  func checkedReplacementSuppressesSavedLayout() async throws {
+    let container = TestDataManager.createInMemoryContainer()
+    let context = container.mainContext
+    createSnapshotWithAssets(
+      context: context, date: makeDate(2026, 3, 1),
+      assets: [TestAssetData(name: "Stock A", platform: "Broker", currency: "USD", value: 100)])
+    let platform = try #require(context.fetch(FetchDescriptor<Platform>()).first)
+    let storedMapping = CSVColumnMapping(
+      schema: .assetWithoutPlatform, columnMap: [.assetName: 0, .marketValue: 1],
+      rawHeaders: ["Symbol", "Price"])
+    try platform.setAssetCSVMapping(storedMapping)
+    let draft = BulkEntryViewModel(modelContext: context, date: makeDate(2026, 3, 2))
+    let replacement = CSVColumnMapping(
+      schema: .assetWithoutPlatform, columnMap: [.assetName: 0, .marketValue: 1],
+      rawHeaders: ["Ticker", "Total"])
+    let replacementCSV = Data("Ticker,Total\nStock A,150".utf8)
+    await draft.loadCSVForMapping(data: replacementCSV, forPlatform: "Broker")
+    let applied = await draft.confirmColumnMapping(replacement, remember: true)
+    try #require(applied?.totalImported == 1)
+
+    await draft.loadCSVForMapping(
+      data: Data("Symbol,Price\nStock A,300".utf8), forPlatform: "Broker")
+    #expect(draft.showColumnMappingSheet)
+    #expect(draft.pendingPartialMapping.isEmpty)
+    #expect(!draft.pendingRememberMapping)
+    draft.cancelColumnMapping()
+    #expect(draft.rows.first?.newValueText == "150")
+    #expect(platform.assetCSVMapping?.rawHeaders == storedMapping.rawHeaders)
+
+    await draft.loadCSVForMapping(
+      data: Data("Symbol,Price\nStock A,invalid".utf8), forPlatform: "Broker")
+    let failed = await draft.confirmColumnMapping(storedMapping)
+    #expect(failed?.hasErrors == true)
+    #expect(draft.rows.first?.newValueText == "150")
+    #expect(platform.assetCSVMapping?.rawHeaders == storedMapping.rawHeaders)
+
+    await draft.loadCSVForMapping(data: replacementCSV, forPlatform: "Broker")
+    #expect(draft.pendingRememberMapping)
+    #expect(draft.pendingPartialMapping == replacement.columnMap)
+    draft.cancelColumnMapping()
+
+    _ = try draft.saveSnapshot()
+    #expect(platform.assetCSVMapping?.rawHeaders == replacement.rawHeaders)
+  }
+
+  @Test("Saving the snapshot commits a checked mapping for a newly named hidden platform")
+  func snapshotSavePersistsMappingForHiddenPlatform() async throws {
+    let container = TestDataManager.createInMemoryContainer()
+    let context = container.mainContext
+    createSnapshotWithAssets(
+      context: context, date: makeDate(2026, 3, 1),
+      assets: [TestAssetData(name: "Stock A", platform: "Existing", currency: "USD", value: 100)])
+    try context.save()
+    let date = makeDate(2026, 3, 2)
+    let viewModel = BulkEntryViewModel(modelContext: context, date: date)
+    let stock = try #require(viewModel.rows.first)
+    viewModel.updateRowValue(stock.id, to: "150")
+    await viewModel.loadCSVForMapping(
+      data: Data("Symbol,Price\nOther Fund,250".utf8), forPlatform: "New Broker")
+    let mapping = CSVColumnMapping(
+      schema: .assetWithoutPlatform, columnMap: [.assetName: 0, .marketValue: 1],
+      rawHeaders: ["Symbol", "Price"])
+    let result = await viewModel.confirmColumnMapping(mapping, remember: true)
+    try #require(result?.newCount == 1)
+    let excluded = try #require(viewModel.rows.first { $0.assetName == "Other Fund" })
+    viewModel.toggleInclude(rowID: excluded.id)
+    #expect(try context.fetch(FetchDescriptor<Platform>()).count == 1)
+
+    _ = try viewModel.saveSnapshot()
+
+    let reader = ModelContext(container)
+    let savedPlatform = try reader.fetch(FetchDescriptor<Platform>()).first {
+      $0.name == "New Broker"
+    }
+    #expect(savedPlatform?.assetCSVMapping?.columnMap == mapping.columnMap)
+    #expect(savedPlatform?.assets?.isEmpty == true)
+    #expect(try reader.fetch(FetchDescriptor<Snapshot>()).contains { $0.date == date })
+  }
+
+  @Test(
+    "A checked draft mapping preselects reordered columns and leaves existing values for review")
+  func checkedDraftMappingPreselectsReorderedColumns() async throws {
+    let container = TestDataManager.createInMemoryContainer()
+    let context = container.mainContext
+    createSnapshotWithAssets(
+      context: context, date: makeDate(2026, 3, 1),
+      assets: [TestAssetData(name: "Stock A", platform: "Broker", currency: "USD", value: 100)])
+    let viewModel = BulkEntryViewModel(modelContext: context, date: makeDate(2026, 3, 2))
+
+    await viewModel.loadCSVForMapping(
+      data: Data("Symbol,Price\nStock A,150".utf8), forPlatform: "Broker")
+    let mapping = CSVColumnMapping(
+      schema: .assetWithoutPlatform, columnMap: [.assetName: 0, .marketValue: 1],
+      rawHeaders: ["Symbol", "Price"])
+    let firstImport = await viewModel.confirmColumnMapping(mapping, remember: true)
+    try #require(firstImport?.totalImported == 1)
+
+    await viewModel.loadCSVForMapping(
+      data: Data("Price,Symbol\n200,Stock A".utf8), forPlatform: "Broker")
+
+    #expect(viewModel.showColumnMappingSheet)
+    #expect(viewModel.pendingPartialMapping == [.assetName: 1, .marketValue: 0])
+    #expect(viewModel.pendingRememberMapping)
+    #expect(viewModel.canRememberPendingMapping)
+    #expect(viewModel.pendingCSVReplacesValues)
+    #expect(viewModel.rows.first?.newValueText == "150")
+  }
+
+  @Test(
+    "Ambiguous asset headers allow manual import without remembering the mapping",
+    arguments: ["Asset Name,Market Value, market value ,", "Asset Name,Market Value,Market Value,"])
+  func ambiguousHeadersRequireOneTimeMapping(headers: String) async throws {
+    let container = TestDataManager.createInMemoryContainer()
+    let viewModel = BulkEntryViewModel(modelContext: container.mainContext, date: Date())
+    let csv = Data("\(headers)\nFund,100,200,extra".utf8)
+
+    await viewModel.loadCSVForMapping(data: csv, forPlatform: "Broker")
+
+    try #require(viewModel.showColumnMappingSheet)
+    #expect(viewModel.pendingPartialMapping == [.assetName: 0])
+    #expect(!viewModel.canRememberPendingMapping)
+    #expect(!viewModel.pendingCSVReplacesValues)
+
+    let selected = CSVColumnMapping(
+      schema: .assetWithoutPlatform, columnMap: [.assetName: 0, .marketValue: 2],
+      rawHeaders: viewModel.pendingRawHeaders)
+    let result = await viewModel.confirmColumnMapping(selected)
+    #expect(result?.newCount == 1)
+    #expect(viewModel.rows.first?.newValueText == "200")
+  }
+
+  @Test("An unchecked import clears the draft mapping and still requires review for its layout")
+  func uncheckedImportRequiresReviewOnReimport() async throws {
+    let container = TestDataManager.createInMemoryContainer()
+    let context = container.mainContext
+    createSnapshotWithAssets(
+      context: context, date: makeDate(2026, 3, 1),
+      assets: [TestAssetData(name: "Stock A", platform: "Broker", currency: "USD", value: 100)])
+    let viewModel = BulkEntryViewModel(modelContext: context, date: makeDate(2026, 3, 2))
+
+    let customCSV = Data("Symbol,Price\nStock A,150".utf8)
+    await viewModel.loadCSVForMapping(data: customCSV, forPlatform: "Broker")
+    let firstImport = await viewModel.confirmColumnMapping(
+      CSVColumnMapping(
+        schema: .assetWithoutPlatform, columnMap: [.assetName: 0, .marketValue: 1],
+        rawHeaders: ["Symbol", "Price"]),
+      remember: true)
+    try #require(firstImport?.totalImported == 1)
+
+    await viewModel.loadCSVForMapping(
+      data: Data("Asset Name,Market Value,Currency\nStock A,200,USD".utf8), forPlatform: "Broker")
+    try #require(viewModel.showColumnMappingSheet)
+    let oneTimeImport = await viewModel.confirmColumnMapping(
+      CSVColumnMapping(
+        schema: .assetWithoutPlatform, columnMap: [.assetName: 0, .marketValue: 1],
+        rawHeaders: ["Asset Name", "Market Value", "Currency"]))
+    try #require(oneTimeImport?.totalImported == 1)
+
+    await viewModel.loadCSVForMapping(
+      data: Data("Currency,Asset Name,Market Value\nUSD,Stock A,250".utf8), forPlatform: "Broker")
+    #expect(viewModel.showColumnMappingSheet)
+    #expect(viewModel.pendingPartialMapping == [.assetName: 1, .marketValue: 2, .currency: 0])
+    #expect(!viewModel.pendingRememberMapping)
+    #expect(viewModel.rows.first?.newValueText == "200")
+
+    await viewModel.loadCSVForMapping(data: customCSV, forPlatform: "Broker")
+    #expect(viewModel.showColumnMappingSheet)
+    #expect(viewModel.pendingPartialMapping.isEmpty)
+    #expect(!viewModel.pendingRememberMapping)
+  }
+
   @Test("loadCSVForMapping with canonical headers does not show mapping sheet")
   func testLoadCSVForMappingCanonicalNoSheet() async throws {
     let container = TestDataManager.createInMemoryContainer()

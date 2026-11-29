@@ -24,7 +24,7 @@ import Testing
 @Suite("PlatformPersistence Tests")
 @MainActor
 struct PlatformPersistenceTests {
-  @Test("Displayed order and relationships survive closing and reopening a disk store")
+  @Test("Displayed order, relationships, and mappings survive reopening a disk store")
   func displayedOrderSurvivesReopen() throws {
     let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -47,7 +47,12 @@ struct PlatformPersistenceTests {
     let alpha = try context.findOrCreateAsset(name: "A", platform: "Alpha")
     list.loadPlatforms()
     #expect(list.platformRows.map(\.name) == ["Beta", "Alpha"])
-    let ids = try [#require(beta.platformRecord).id, #require(alpha.platformRecord).id]
+    let betaPlatform = try #require(beta.platformRecord)
+    try betaPlatform.setAssetCSVMapping(
+      CSVColumnMapping(
+        schema: .assetWithoutPlatform, columnMap: [.assetName: 0, .marketValue: 1],
+        rawHeaders: ["Symbol", "Total"]))
+    let ids = try [betaPlatform.id, #require(alpha.platformRecord).id]
     try context.save()
     return ids
   }
@@ -63,6 +68,7 @@ struct PlatformPersistenceTests {
     #expect(platforms.map(\.id) == ids)
     #expect(platforms.map(\.displayOrder) == [0, 1])
     #expect(platforms.map { $0.assets?.count } == [1, 1])
+    #expect(platforms.first?.assetCSVMapping?.rawHeaders == ["Symbol", "Total"])
     let list = PlatformListViewModel(modelContext: context, settingsService: .createForTesting())
     list.loadPlatforms()
     #expect(list.platformRows.map(\.id) == ids)
@@ -77,6 +83,11 @@ struct PlatformPersistenceTests {
     broker.displayOrder = 7
     let empty = try #require(try PlatformService.resolve(name: "Empty", in: source.mainContext))
     empty.displayOrder = 2
+    let mapping = CSVColumnMapping(
+      schema: .assetWithoutPlatform,
+      columnMap: [.assetName: 0, .marketValue: 1, .currency: 2],
+      rawHeaders: ["Security, label", "Value \"net\"", "CCY"])
+    try empty.setAssetCSVMapping(mapping)
     let asset = Asset(name: "Fund", platform: broker)
     source.mainContext.insert(asset)
     let originalID = broker.id
@@ -94,6 +105,10 @@ struct PlatformPersistenceTests {
     #expect(platforms.count == 2)
     #expect(platforms.first { $0.id == originalID }?.displayOrder == 7)
     #expect(platforms.first { $0.id == emptyID }?.displayOrder == 2)
+    let restoredMapping = platforms.first { $0.id == emptyID }?.assetCSVMapping
+    #expect(restoredMapping?.rawHeaders == mapping.rawHeaders)
+    #expect(restoredMapping?.columnMap == mapping.columnMap)
+    #expect(platforms.first { $0.id == originalID }?.assetCSVMapping == nil)
     #expect(assets.first { $0.id == assetID }?.platformRecord?.id == originalID)
   }
 
@@ -149,7 +164,9 @@ struct PlatformPersistenceTests {
         .marketValue == Decimal(string: "123.456789"))
   }
 
-  @Test("Legacy backup versions restore shared platform relationships", arguments: [1, 2, 3, 4])
+  @Test(
+    "Legacy backups restore shared platform relationships without mappings",
+    arguments: [1, 2, 3, 4, 5])
   func legacyBackup(version: Int) async throws {
     let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -162,15 +179,23 @@ struct PlatformPersistenceTests {
       version == 1
       ? BackupCSV.Categories.v1Headers
       : (version < 4 ? BackupCSV.Categories.v3Headers : BackupCSV.Categories.headers)
-    let assetHeader = version < 3 ? BackupCSV.Assets.v2Headers : BackupCSV.Assets.v4Headers
+    let platformID = UUID()
+    let assetHeader =
+      switch version {
+      case 1, 2: BackupCSV.Assets.v2Headers
+      case 3, 4: BackupCSV.Assets.v4Headers
+      default: BackupCSV.Assets.headers
+      }
+    let stockPlatform = version == 5 ? platformID.uuidString : "Broker One"
+    let bondPlatform = version == 5 ? platformID.uuidString : " broker   ONE "
     let cashFlowHeader =
       version < 3 ? BackupCSV.CashFlowOperations.v2Headers : BackupCSV.CashFlowOperations.headers
     let currency = version < 3 ? "" : ",USD"
-    let files = [
+    var files = [
       "categories.csv": categoryHeader.joined(separator: ","),
       "assets.csv": assetHeader.joined(separator: ",")
-        + "\n\(UUID()),Stock,Broker One,\(currency)"
-        + "\n\(UUID()),Bond, broker   ONE ,\(currency)"
+        + "\n\(UUID()),Stock,\(stockPlatform),\(currency)"
+        + "\n\(UUID()),Bond,\(bondPlatform),\(currency)"
         + "\n\(UUID()),Cash,,\(currency)",
       "snapshots.csv": BackupCSV.Snapshots.headers.joined(separator: ","),
       "snapshot_asset_values.csv": BackupCSV.SnapshotAssetValues.headers.joined(separator: ","),
@@ -178,6 +203,11 @@ struct PlatformPersistenceTests {
       "settings.csv":
         "key,value\ndisplayCurrency,USD\ndateFormat,numeric\ndefaultPlatform,Broker One",
     ]
+    if version == 5 {
+      files[BackupCSV.Platforms.fileName] =
+        BackupCSV.Platforms.v5Headers.joined(separator: ",")
+        + "\n\(platformID),Broker One,7"
+    }
     for (name, text) in files {
       try text.write(to: directory.appending(path: name), atomically: true, encoding: .utf8)
     }
@@ -192,6 +222,11 @@ struct PlatformPersistenceTests {
     let assets = try container.mainContext.fetch(FetchDescriptor<Asset>())
     let platforms = try container.mainContext.fetch(FetchDescriptor<Platform>())
     #expect(platforms.count == 1)
+    #expect(platforms.first?.assetCSVMapping == nil)
+    if version == 5 {
+      #expect(platforms.first?.id == platformID)
+      #expect(platforms.first?.displayOrder == 7)
+    }
     #expect(assets.count == 3)
     #expect(assets.first { $0.name == "Stock" }?.platformRecord?.id == platforms.first?.id)
     #expect(assets.first { $0.name == "Bond" }?.platformRecord?.id == platforms.first?.id)
@@ -210,7 +245,7 @@ struct PlatformPersistenceTests {
       let csv = "id,name,displayOrder\n" + text
       let records = try BackupService.parseCSVRecords(Data(csv.utf8), fileName: "platforms.csv")
       _ = BackupService.parsePlatforms(
-        BackupCSVDocument(records: Array(records.dropFirst())), issues: &issues)
+        BackupCSVDocument(records: Array(records.dropFirst())), version: .v5, issues: &issues)
       #expect(!issues.isEmpty)
     }
     var issues: [BackupValidationIssue] = []

@@ -19,14 +19,18 @@ import Foundation
 
 extension BackupService {
   nonisolated static func parsePlatforms(
-    _ document: BackupCSVDocument?, issues: inout [BackupValidationIssue]
+    _ document: BackupCSVDocument?, version: BackupFormatVersion,
+    issues: inout [BackupValidationIssue]
   ) -> [BackupPlatformRecord] {
     let file = BackupCSV.Platforms.fileName
     var result: [BackupPlatformRecord] = []
     var ids: Set<UUID> = []
     var names: Set<String> = []
     for record in document?.records ?? [] {
-      guard validateArity(record, expected: 3, file: file, issues: &issues) else { continue }
+      let hasMapping = version == .v6
+      guard validateArity(record, expected: hasMapping ? 4 : 3, file: file, issues: &issues) else {
+        continue
+      }
       let id = parseUUID(
         record.fields[0], file: file, record: record, column: "id", issues: &issues)
       let name = record.fields[1].collapsingWhitespace
@@ -46,7 +50,22 @@ extension BackupService {
       }
       guard let id, let order, order >= 0 else { continue }
       validateUniqueID(id, ids: &ids, file: file, record: record, issues: &issues)
-      result.append(BackupPlatformRecord(id: id, name: name, displayOrder: order))
+      var mappingData: Data?
+      if hasMapping && !record.fields[3].isEmpty {
+        guard let data = Data(base64Encoded: record.fields[3]),
+          (try? CSVColumnMapping.decodeSavedAssetMapping(data)) != nil
+        else {
+          issues.append(
+            issue(
+              file: file, record: record, column: "assetCSVMappingBase64",
+              detail: localizedBackupMessage("Expected a valid saved asset CSV mapping.")))
+          continue
+        }
+        mappingData = data
+      }
+      result.append(
+        BackupPlatformRecord(
+          id: id, name: name, displayOrder: order, assetCSVMappingData: mappingData))
     }
     return result
   }

@@ -119,12 +119,30 @@ final class BulkEntryViewModel {
   var pendingPartialMapping: [CanonicalColumn: Int] = [:]
   var pendingCSVData: Data?
   var pendingCSVPlatform: BulkEntryPlatform = .unassigned
+  private(set) var pendingRememberMapping = false
+  private var assetMappingDrafts:
+    [BulkEntryPlatform.ID: (platform: BulkEntryPlatform, choice: CSVAssetMappingDraft)] = [:]
+
+  var canRememberPendingMapping: Bool {
+    pendingCSVPlatform != .unassigned
+      && CSVColumnMapping.hasUniqueNonblankHeaders(
+        CSVColumnMapping.normalizedHeaders(pendingRawHeaders))
+  }
+
+  var pendingCSVReplacesValues: Bool {
+    rows.contains { $0.platformScope.id == pendingCSVPlatform.id && $0.source == .csv }
+  }
+
+  var pendingCSVHasSavedMapping: Bool {
+    pendingCSVPlatform.savedAssetCSVMapping != nil
+  }
 
   var hasUnsavedChanges: Bool {
     rows.contains { !$0.newValueText.isEmpty }
       || rows.contains { !$0.isIncluded }
       || rows.contains { $0.source == .manualNew }
       || !cashFlowRows.isEmpty
+      || assetMappingDrafts.values.contains { $0.choice.rememberedMapping != nil }
   }
 
   func markSourceDataStale() {
@@ -545,6 +563,13 @@ final class BulkEntryViewModel {
     let currentPlatforms = try fetchModels(
       FetchDescriptor<Platform>(), from: fetcher, operation: "prepare bulk platforms")
     let scopedRows = try validatedRowsForSave(includedRows, platforms: currentPlatforms)
+    var mappingPlatforms = BulkEntryPlatformLookup(platforms: currentPlatforms)
+    let optedInMappings = try assetMappingDrafts.values.compactMap {
+      entry
+        -> (BulkEntryPlatform, CSVColumnMapping)? in
+      guard let mapping = entry.choice.rememberedMapping else { return nil }
+      return (try mappingPlatforms.resolve(entry.platform), mapping)
+    }
 
     // Validate cash flow description uniqueness before creating anything
     // (avoids expensive normalizedForIdentity on every keystroke during editing)
@@ -589,42 +614,67 @@ final class BulkEntryViewModel {
     }
 
     let snapshot = Snapshot(date: snapshotDate)
-    modelContext.insert(snapshot)
+    // Establish a rollback point for any edits that predate this draft.
+    if modelContext.hasChanges { try modelContext.save() }
+    do {
+      try modelContext.transaction {
+        modelContext.insert(snapshot)
 
-    for (row, scope) in scopedRows {
-      let asset: Asset
-      if let existingAsset = row.asset {
-        asset = existingAsset
-      } else {
-        let platform: Platform?
-        switch scope {
-        case .persisted(let existing): platform = existing
-        case .unassigned: platform = nil
-        case .draft(_, let name): platform = platformLookup.resolve(name: name, in: modelContext)
+        for (row, scope) in scopedRows {
+          let asset: Asset
+          if let existingAsset = row.asset {
+            asset = existingAsset
+          } else {
+            let platform: Platform?
+            switch scope {
+            case .persisted(let existing): platform = existing
+            case .unassigned: platform = nil
+
+            case .draft(_, let name):
+              platform = platformLookup.resolve(name: name, in: modelContext)
+            }
+            asset = assetLookup.resolve(name: row.assetName, platform: platform, in: modelContext)
+            asset.currency = row.currency
+            if let categoryName = row.categoryName?.trimmingCharacters(in: .whitespaces),
+              !categoryName.isEmpty
+            {
+              asset.category = categoryLookup.resolve(name: categoryName, in: modelContext)
+            }
+          }
+
+          let marketValue = row.newValue ?? Decimal(0)
+          let sav = SnapshotAssetValue(marketValue: marketValue)
+          sav.snapshot = snapshot
+          sav.asset = asset
+          modelContext.insert(sav)
         }
-        asset = assetLookup.resolve(name: row.assetName, platform: platform, in: modelContext)
-        asset.currency = row.currency
-        if let categoryName = row.categoryName?.trimmingCharacters(in: .whitespaces),
-          !categoryName.isEmpty
-        {
-          asset.category = categoryLookup.resolve(name: categoryName, in: modelContext)
+
+        for cfRow in includedCashFlows {
+          let amount = cfRow.amount ?? Decimal(0)
+          let operation = CashFlowOperation(
+            cashFlowDescription: cfRow.cashFlowDescription, amount: amount)
+          operation.currency = cfRow.currency
+          operation.snapshot = snapshot
+          modelContext.insert(operation)
+        }
+
+        for (scope, mapping) in optedInMappings {
+          switch scope {
+          case .persisted(let platform):
+            try platform.setAssetCSVMapping(mapping)
+
+          case .draft(_, let name):
+            let platform = platformLookup.resolve(name: name, in: modelContext)
+            try platform?.setAssetCSVMapping(mapping)
+
+          case .unassigned:
+            break
+          }
         }
       }
-
-      let marketValue = row.newValue ?? Decimal(0)
-      let sav = SnapshotAssetValue(marketValue: marketValue)
-      sav.snapshot = snapshot
-      sav.asset = asset
-      modelContext.insert(sav)
-    }
-
-    for cfRow in includedCashFlows {
-      let amount = cfRow.amount ?? Decimal(0)
-      let operation = CashFlowOperation(
-        cashFlowDescription: cfRow.cashFlowDescription, amount: amount)
-      operation.currency = cfRow.currency
-      operation.snapshot = snapshot
-      modelContext.insert(operation)
+    } catch {
+      modelContext.rollback()
+      throw error
     }
 
     savedSnapshot = snapshot
@@ -665,7 +715,7 @@ final class BulkEntryViewModel {
   func importCSV(data: Data, forPlatform platform: BulkEntryPlatform) async -> CSVImportResult {
     do {
       let preparation = try await prepareCSV(data, .assetWithoutPlatform)
-      guard case .parsedAsset(_, let parseResult) = preparation else {
+      guard case .parsedAsset(_, let parseResult, _) = preparation else {
         return failedAssetImport("Unable to prepare CSV data.")
       }
       try Task.checkCancellation()
@@ -685,13 +735,16 @@ final class BulkEntryViewModel {
     await loadCSVFileForMapping(from: url, forPlatform: platformInput(named: name))
   }
 
-  func loadCSVFileForMapping(from url: URL, forPlatform platform: BulkEntryPlatform) async {
+  func loadCSVFileForMapping(
+    from url: URL, forPlatform platform: BulkEntryPlatform, forceMappingReview: Bool = false
+  ) async {
     isCSVImporting = true
     defer { isCSVImporting = false }
     do {
       let data = try await CSVFileReader.read(from: url)
       try Task.checkCancellation()
-      await loadCSVForMapping(data: data, forPlatform: platform)
+      await loadCSVForMapping(
+        data: data, forPlatform: platform, forceMappingReview: forceMappingReview)
     } catch is CancellationError {
       return
     } catch {
@@ -702,26 +755,32 @@ final class BulkEntryViewModel {
     }
   }
 
-  /// Loads CSV data with auto-detection. Shows mapping sheet if headers don't match.
-  ///
-  /// If headers match, calls `importCSV` directly. Otherwise, populates
-  /// mapping state and sets `showColumnMappingSheet = true`.
+  /// Loads CSV data with auto-detection and presents any draft mapping for review.
   func loadCSVForMapping(data: Data, forPlatform name: String) async {
     await loadCSVForMapping(data: data, forPlatform: platformInput(named: name))
   }
 
-  func loadCSVForMapping(data: Data, forPlatform platform: BulkEntryPlatform) async {
+  func loadCSVForMapping(
+    data: Data, forPlatform platform: BulkEntryPlatform, forceMappingReview: Bool = false
+  ) async {
     lastImportFeedback = nil
     isCSVImporting = true
     defer { isCSVImporting = false }
     do {
+      let mappingDraft = assetMappingDrafts[platform.id]?.choice ?? .init()
+      let options: BulkAssetCSVImportOptions? =
+        platform == .unassigned
+        ? nil
+        : .init(
+          draft: mappingDraft, savedMapping: platform.savedAssetCSVMapping,
+          forceMappingReview: forceMappingReview)
       let preparation = try await CSVImportPreparationService.prepare(
-        data: data, schema: .assetWithoutPlatform)
+        data: data, schema: .assetWithoutPlatform, bulkAssetOptions: options)
       try Task.checkCancellation()
       switch preparation {
-      case .parsedAsset(_, let result):
+      case .parsedAsset(_, let result, let usedSavedMapping):
         let importResult = importCSVFromParsedRows(result, forPlatform: platform)
-        lastImportFeedback = importResult.feedback
+        lastImportFeedback = importResult.feedback(usedSavedMapping: usedSavedMapping)
 
       case .needsMapping(
         let data, _, let rawHeaders, let sampleRows, let partialMapping):
@@ -735,6 +794,7 @@ final class BulkEntryViewModel {
         pendingSampleRows = sampleRows
         pendingPreviewColumnWidths = previewWidths
         pendingPartialMapping = partialMapping
+        pendingRememberMapping = mappingDraft.rememberedMapping?.remapped(to: rawHeaders) != nil
         showColumnMappingSheet = true
 
       case .parsedCashFlow:
@@ -749,28 +809,29 @@ final class BulkEntryViewModel {
 
   /// Confirms a user-provided column mapping and imports the pending CSV data.
   @discardableResult
-  func confirmColumnMapping(_ mapping: CSVColumnMapping) async -> CSVImportResult? {
-    showColumnMappingSheet = false
+  func confirmColumnMapping(_ mapping: CSVColumnMapping, remember: Bool = false) async
+    -> CSVImportResult?
+  {
     guard let data = pendingCSVData else { return nil }
     let platform = pendingCSVPlatform
+    let bulkMapping = CSVColumnMapping(
+      schema: .assetWithoutPlatform, columnMap: mapping.columnMap, rawHeaders: pendingRawHeaders)
+    cancelColumnMapping()
     isCSVImporting = true
     defer { isCSVImporting = false }
     do {
       let preparation = try await CSVImportPreparationService.prepare(
-        data: data, mapping: mapping)
+        data: data, mapping: bulkMapping)
       try Task.checkCancellation()
-      guard case .parsedAsset(_, let parseResult) = preparation else {
+      guard case .parsedAsset(_, let parseResult, _) = preparation else {
         return nil
       }
       let result = importCSVFromParsedRows(parseResult, forPlatform: platform)
       lastImportFeedback = result.feedback
-
-      pendingCSVData = nil
-      pendingCSVPlatform = .unassigned
-      pendingRawHeaders = []
-      pendingSampleRows = []
-      pendingPreviewColumnWidths = []
-      pendingPartialMapping = [:]
+      if !result.hasErrors && platform != .unassigned {
+        assetMappingDrafts[platform.id, default: (platform, .init())].choice.recordImport(
+          bulkMapping, remember: remember)
+      }
 
       return result
     } catch is CancellationError {
@@ -779,6 +840,17 @@ final class BulkEntryViewModel {
       lastImportFeedback = .failure(error.localizedDescription)
       return nil
     }
+  }
+
+  func cancelColumnMapping() {
+    showColumnMappingSheet = false
+    pendingCSVData = nil
+    pendingCSVPlatform = .unassigned
+    pendingRawHeaders = []
+    pendingSampleRows = []
+    pendingPreviewColumnWidths = []
+    pendingPartialMapping = [:]
+    pendingRememberMapping = false
   }
 
   /// Imports already-parsed CSV rows into the bulk entry rows.

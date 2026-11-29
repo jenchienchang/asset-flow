@@ -21,6 +21,7 @@ Platforms with no assigned assets are hidden. Assigning their name again reuses 
 Select a platform from the list to see its detail view on the right side.
 
 - **Name** — displayed at the top. Right-click the platform in the list to rename it.
+- **Asset CSV Mapping** shows the platform’s saved Bulk Entry assignments. Use **Edit Mapping…** to edit the saved headers, **Choose CSV for Headers…** to load a new layout, or **Clear Mapping** to remove it.
 - **Assets on Platform** — a table listing every asset held on this platform, along with each asset's name and category.
 - **Value History** — a line chart showing the platform's total value over time. Use the time range selector to zoom in on a specific period, and hover over any data point to see the exact date and value.
 

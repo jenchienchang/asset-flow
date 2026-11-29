@@ -27,7 +27,10 @@ extension BackupService {
     var lines = [BackupCSV.Platforms.headers.joined(separator: ",")]
     for platform in platforms {
       lines.append(
-        csvLine([platform.id.uuidString, csvEscape(platform.name), "\(platform.displayOrder)"]))
+        csvLine([
+          platform.id.uuidString, csvEscape(platform.name), "\(platform.displayOrder)",
+          platform.assetCSVMappingData?.base64EncodedString() ?? "",
+        ]))
     }
     try lines.joined(separator: "\n").write(
       to: dir.appending(path: BackupCSV.Platforms.fileName), atomically: true, encoding: .utf8)

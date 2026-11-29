@@ -1,6 +1,16 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Expected a valid saved asset CSV mapping." : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要有效的已儲存資產 CSV 欄位對應。"
+          }
+        }
+      }
+    },
     "Affected snapshots: %@." : {
       "localizations" : {
         "zh-Hant" : {

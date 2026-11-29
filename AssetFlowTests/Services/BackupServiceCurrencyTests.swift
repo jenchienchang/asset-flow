@@ -184,7 +184,7 @@ struct BackupServiceCurrencyTests {
     #expect(lines[1].contains("usd"))
   }
 
-  @Test("Export manifest has formatVersion 5")
+  @Test("Export manifest declares the current backup format version")
   func exportManifestVersion5() async throws {
     let tc = createTestContext()
     let zipURL = tempZipURL()
@@ -195,7 +195,7 @@ struct BackupServiceCurrencyTests {
       settingsService: tc.settingsService)
 
     let manifest = try await BackupService.validateBackup(at: zipURL)
-    #expect(manifest.formatVersion == 5)
+    #expect(manifest.formatVersion == BackupFormatVersion.current.rawValue)
   }
 
   // MARK: - Backward Compatibility Tests

@@ -39,7 +39,12 @@ struct BulkEntryCSVLoadingTracker {
   }
 
   func isActive(for target: CSVImportTarget) -> Bool {
-    activeTarget == target
+    if case .asset(let activePlatform, _) = activeTarget,
+      case .asset(let platform, _) = target
+    {
+      return activePlatform == platform
+    }
+    return activeTarget == target
   }
 }
 
@@ -183,8 +188,9 @@ struct BulkEntryView: View {
           guard let url = urls.first else { return }
           startCSVImportTask(target: target) { @MainActor in
             switch target {
-            case .asset(let platform):
-              await viewModel.loadCSVFileForMapping(from: url, forPlatform: platform)
+            case .asset(let platform, let forceMappingReview):
+              await viewModel.loadCSVFileForMapping(
+                from: url, forPlatform: platform, forceMappingReview: forceMappingReview)
               if !viewModel.showColumnMappingSheet {
                 showImportResultAlert(for: viewModel.lastImportFeedback)
                 viewModel.lastImportFeedback = nil
@@ -205,8 +211,7 @@ struct BulkEntryView: View {
       .sheet(
         isPresented: $viewModel.showColumnMappingSheet,
         onDismiss: {
-          viewModel.pendingSampleRows = []
-          viewModel.pendingPreviewColumnWidths = []
+          if !viewModel.showColumnMappingSheet { viewModel.cancelColumnMapping() }
         }
       ) {
         ColumnMappingSheet(
@@ -217,17 +222,25 @@ struct BulkEntryView: View {
           initialMapping: viewModel.pendingPartialMapping,
           parentSize: geometry.size,
           showsAlternatingRowBackgrounds: true,
-          onConfirm: { mapping in
+          bulkEntryOptions: viewModel.pendingCSVPlatform == .unassigned
+            ? nil
+            : .init(
+              isRemembered: viewModel.pendingRememberMapping,
+              canRemember: viewModel.canRememberPendingMapping,
+              replacesSavedMapping: viewModel.pendingCSVHasSavedMapping,
+              replacesCSVValues: viewModel.pendingCSVReplacesValues),
+          confirmTitle: viewModel.pendingCSVPlatform == .unassigned
+            ? String(localized: "Confirm", table: "Import")
+            : String(localized: "Import", table: "Import"),
+          onConfirm: { mapping, remember in
             startCSVImportTask(target: .asset(platform: viewModel.pendingCSVPlatform)) {
               @MainActor in
-              _ = await viewModel.confirmColumnMapping(mapping)
+              _ = await viewModel.confirmColumnMapping(mapping, remember: remember)
               showImportResultAlert(for: viewModel.lastImportFeedback)
               viewModel.lastImportFeedback = nil
             }
           },
-          onCancel: {
-            viewModel.showColumnMappingSheet = false
-          }
+          onCancel: viewModel.cancelColumnMapping
         )
       }
       .sheet(
@@ -245,7 +258,7 @@ struct BulkEntryView: View {
           initialMapping: viewModel.pendingCashFlowPartialMapping,
           parentSize: geometry.size,
           showsAlternatingRowBackgrounds: true,
-          onConfirm: { mapping in
+          onConfirm: { mapping, _ in
             startCSVImportTask(target: .cashFlow) { @MainActor in
               _ = await viewModel.confirmCashFlowColumnMapping(mapping)
               showImportResultAlert(for: viewModel.lastImportFeedback)

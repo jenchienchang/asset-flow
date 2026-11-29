@@ -24,6 +24,78 @@ import Testing
 @MainActor
 struct CSVColumnMappingTests {
 
+  @Test(
+    "Saved Bulk Entry mappings reserve the Platform column",
+    arguments: [
+      CanonicalColumn.assetName, .marketValue, .currency,
+    ])
+  func savingMappingRejectsPlatformAssignments(field: CanonicalColumn) {
+    var assignments: [CanonicalColumn: Int] = [.assetName: 0, .marketValue: 1, .currency: 2]
+    assignments[field] = 3
+    let mapping = CSVColumnMapping(
+      schema: .assetWithoutPlatform, columnMap: assignments,
+      rawHeaders: ["Symbol", "Value", "Currency", " platform\n"])
+
+    #expect(throws: PlatformError.invalidCSVMapping) {
+      _ = try mapping.encodeSavedAssetMapping()
+    }
+    #expect(throws: Never.self) {
+      _ = try CSVColumnMapping(
+        schema: .assetWithoutPlatform, columnMap: [.assetName: 0, .marketValue: 1, .currency: 2],
+        rawHeaders: mapping.rawHeaders
+      ).encodeSavedAssetMapping()
+    }
+  }
+
+  @Test("A saved mapping resolves the new indices after headers are reordered")
+  func testRemapReorderedHeaders() {
+    let saved = CSVColumnMapping(
+      schema: .asset,
+      columnMap: [.assetName: 0, .marketValue: 1, .currency: 3],
+      rawHeaders: ["Symbol", "Total", "Notes", "Ccy"])
+    let headers = [" cCY ", "notes", "SYMBOL", " Total"]
+
+    let mapping = saved.remapped(to: headers)
+
+    #expect(mapping?.columnMap == [.assetName: 2, .marketValue: 3, .currency: 0])
+    #expect(mapping?.rawHeaders == headers)
+    #expect(mapping?.schema == .asset)
+  }
+
+  @Test(
+    "A saved mapping cannot be reused when the header set changes or is ambiguous",
+    arguments: [
+      ["Symbol", "Total"],
+      ["Symbol", "Total", "Notes", "Extra"],
+      ["Ticker", "Total", "Notes"],
+      ["Symbol", "Total", " symbol "],
+      ["Symbol", "Total", " "],
+    ])
+  func testRejectChangedOrAmbiguousHeaders(headers: [String]) {
+    let saved = CSVColumnMapping(
+      schema: .asset, columnMap: [.assetName: 0, .marketValue: 1],
+      rawHeaders: ["Symbol", "Total", "Notes"])
+
+    #expect(saved.remapped(to: headers) == nil)
+  }
+
+  @Test("A saved mapping needs distinct valid indices for every required column")
+  func testRejectInvalidSavedAssignments() {
+    let headers = ["Symbol", "Total", "Notes"]
+    let invalidAssignments: [[CanonicalColumn: Int]] = [
+      [.assetName: 0],
+      [.assetName: 0, .marketValue: 0],
+      [.assetName: 0, .marketValue: -1],
+      [.assetName: 0, .marketValue: 3],
+      [.assetName: 0, .marketValue: 1, .amount: 2],
+    ]
+
+    for assignments in invalidAssignments {
+      let saved = CSVColumnMapping(schema: .asset, columnMap: assignments, rawHeaders: headers)
+      #expect(saved.remapped(to: headers) == nil)
+    }
+  }
+
   // MARK: - Helpers
 
   private func csvData(_ string: String) -> Data {

@@ -55,7 +55,9 @@ struct CategoryGoalBackupTests {
     defer { try? FileManager.default.removeItem(at: zip) }
     try await BackupService.exportBackup(
       to: zip, modelContext: original.mainContext, settingsService: settings)
-    #expect(try await BackupService.validateBackup(at: zip).formatVersion == 5)
+    #expect(
+      try await BackupService.validateBackup(at: zip).formatVersion
+        == BackupFormatVersion.current.rawValue)
     try await BackupService.restoreFromBackup(
       at: zip, modelContext: restored.mainContext, settingsService: settings)
     let copy = try #require(restored.mainContext.fetch(FetchDescriptor<AssetFlow.Category>()).first)

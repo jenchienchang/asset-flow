@@ -18,6 +18,7 @@
 import Charts
 import SwiftData
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Platform detail view for editing the platform name and viewing assets and value history.
 ///
@@ -36,6 +37,7 @@ struct PlatformDetailView: View {
   @State private var showSaveError = false
   @State private var saveErrorMessage = ""
   @State private var valueChartRange: ChartTimeRange = .all
+  @State private var parentSize: CGSize = .zero
 
   init(platform: Platform, modelContext: ModelContext) {
     _viewModel = State(
@@ -49,12 +51,18 @@ struct PlatformDetailView: View {
       } else {
         Form {
           platformDetailsSection
+          PlatformAssetCSVMappingSection(viewModel: viewModel, parentSize: parentSize)
           assetsSection
           valueHistorySection
         }
       }
     }
     .formStyle(.grouped)
+    .onGeometryChange(for: CGSize.self) {
+      $0.size
+    } action: {
+      parentSize = $0
+    }
     .navigationTitle(viewModel.platformName)
     .refreshOnStoreChanges { viewModel.requestRefresh() }
     .onAppear {
@@ -158,6 +166,155 @@ struct PlatformDetailView: View {
     } catch {
       saveErrorMessage = error.localizedDescription
       showSaveError = true
+    }
+  }
+}
+
+private struct PlatformAssetCSVMappingSection: View {
+  let viewModel: PlatformDetailViewModel
+  let parentSize: CGSize
+
+  private struct Editor: Identifiable {
+    let id = UUID()
+    let headers: [String]
+    let assignments: [CanonicalColumn: Int]
+    let widths: [CGFloat]
+  }
+
+  @State private var editor: Editor?
+  @State private var showFileImporter = false
+  @State private var preparationTask: Task<Void, Never>?
+  @State private var showError = false
+  @State private var showEditorError = false
+  @State private var errorMessage = ""
+
+  var body: some View {
+    Section {
+      if let mapping = viewModel.platform.assetCSVMapping {
+        ForEach(mapping.schema.allColumns) { column in
+          if let index = mapping.index(for: column) {
+            LabeledContent {
+              Text(mapping.rawHeaders[index])
+            } label: {
+              Text(LocalizedStringKey(column.rawValue))
+            }
+          }
+        }
+        Button(String(localized: "Edit Mapping…", table: "Platform")) {
+          prepareEditor(savedMapping: mapping)
+        }
+        Button(String(localized: "Clear Mapping", table: "Platform"), role: .destructive) {
+          saveMapping(nil)
+        }
+      } else {
+        Text("No saved asset CSV mapping", tableName: "Platform")
+          .foregroundStyle(.secondary)
+      }
+      Button(String(localized: "Choose CSV for Headers…", table: "Platform")) {
+        showFileImporter = true
+      }
+      if preparationTask != nil {
+        ProgressView {
+          Text("Reading CSV headers…", tableName: "Platform")
+        }
+        .controlSize(.small)
+      }
+    } header: {
+      Text("Asset CSV Mapping", tableName: "Platform")
+    }
+    .disabled(preparationTask != nil)
+    .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.commaSeparatedText]) {
+      result in
+      switch result {
+      case .success(let url): prepareEditor(file: url)
+
+      case .failure(let error):
+        if (error as NSError).code != NSUserCancelledError { showMappingError(error) }
+      }
+    }
+    .sheet(item: $editor) { editor in
+      ColumnMappingSheet(
+        rawHeaders: editor.headers, schema: .assetWithoutPlatform, sampleRows: [],
+        preparedColumnWidths: editor.widths, initialMapping: editor.assignments,
+        parentSize: parentSize, confirmTitle: String(localized: "Save Mapping", table: "Platform"),
+        onConfirm: { mapping, _ in saveMapping(mapping) }, onCancel: { self.editor = nil }
+      )
+      .alert("Save Error", isPresented: $showEditorError) {
+        Button("OK") {}
+      } message: {
+        Text(errorMessage)
+      }
+    }
+    .alert("Save Error", isPresented: $showError) {
+      Button("OK") {}
+    } message: {
+      Text(errorMessage)
+    }
+    .onDisappear { preparationTask?.cancel() }
+  }
+
+  private func prepareEditor(savedMapping: CSVColumnMapping? = nil, file: URL? = nil) {
+    preparationTask = Task { @MainActor in
+      defer { preparationTask = nil }
+      do {
+        let headers: [String]
+        if let file {
+          let bytes = try await CSVFileReader.read(from: file)
+          headers = try await CSVRecordReader.readCancellable(bytes, preservingRawHeaders: true)
+            .headers
+        } else {
+          headers = savedMapping?.rawHeaders ?? []
+        }
+        guard CSVColumnMapping.hasUniqueNonblankHeaders(CSVColumnMapping.normalizedHeaders(headers))
+        else {
+          errorMessage = String(
+            localized: "Use a CSV with unique, nonblank headers to save a mapping.",
+            table: "Platform")
+          showError = true
+          return
+        }
+        let assignments: [CanonicalColumn: Int]
+        if let mapping = (savedMapping ?? viewModel.platform.assetCSVMapping)?.remapped(to: headers)
+        {
+          assignments = mapping.columnMap
+        } else {
+          switch CSVParsingService.autoDetectMapping(
+            headers: headers, schema: .assetWithoutPlatform)
+          {
+          case .matched(let mapping): assignments = mapping.columnMap
+          case .needsUserMapping(_, let partial): assignments = partial
+          }
+        }
+        let widths = try await ColumnMappingPreviewLayout.prepareColumnWidths(
+          headers: headers, rows: [], schema: .assetWithoutPlatform, initialMapping: assignments)
+        try Task.checkCancellation()
+        editor = Editor(headers: headers, assignments: assignments, widths: widths)
+      } catch is CancellationError {
+        return
+      } catch let error as CSVRecordReaderError {
+        errorMessage = CSVParsingService.csvError(from: error).message
+        showError = true
+      } catch {
+        showMappingError(error)
+      }
+    }
+  }
+
+  private func saveMapping(_ mapping: CSVColumnMapping?) {
+    do {
+      try viewModel.saveAssetCSVMapping(mapping)
+      editor = nil
+    } catch {
+      showMappingError(error)
+    }
+  }
+
+  private func showMappingError(_ error: Error) {
+    errorMessage = error.localizedDescription
+    if editor == nil {
+      showError = true
+    } else {
+      showEditorError = true
     }
   }
 }

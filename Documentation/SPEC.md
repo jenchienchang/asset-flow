@@ -318,6 +318,8 @@ ______________________________________________________________________
 
 **Bulk Entry draft imports:** Within Bulk Entry, asset and cash-flow CSV imports replace the previous CSV-sourced draft rows for their target. Parser or row-validation errors reject the entire draft replacement; valid rows from the same file are not applied separately. Warnings alone do not block replacement. Canceling the system file picker leaves the draft unchanged and allows another import attempt. A new asset without a prior user-selected currency enters the draft blank when its CSV currency is unmapped, empty, or unrecognized; the user selects one before saving. A recognized CSV currency is preselected but remains editable. On reimport, a user-selected currency survives for the same new asset when the new CSV has no recognized currency. A recognized currency in the new CSV takes precedence, with feedback if it changes the user's choice. The saved snapshot changes only when the user saves the draft. This differs from importing records into a snapshot for an existing date.
 
+Bulk Entry can remember asset CSV column mappings for named platforms. Selecting **Remember this mapping for future imports** reuses the mapping in the draft and saves it only when the snapshot commits. A matching saved mapping can import directly. A matching draft mapping opens the full preview. Platform Detail can edit or clear the saved mapping. Platform renames and backup restores preserve it.
+
 When CSV headers require manual mapping, Import and Bulk Entry show every data row before users confirm the column assignments. [Import Screen](UserInterfaceDesign.md#import-screen) defines the shared preview's presentation.
 
 ______________________________________________________________________

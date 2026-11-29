@@ -69,69 +69,71 @@ enum CSVRecordReaderError: Error, Sendable {
 /// text and can apply AssetFlow-specific Decimal and validation rules.
 nonisolated enum CSVRecordReader {
 
-  nonisolated static func read(_ data: Data) throws -> CSVDocument {
-    let data = stripUTF8BOM(from: data)
-    guard !data.isEmpty else {
-      return CSVDocument(headers: [], records: [])
-    }
-
-    let discovered = try readDataFrame(data)
-    let headers = discovered.columns.map(\.name)
-    let stringTypes = Dictionary(
-      uniqueKeysWithValues: headers.map { ($0, CSVType.string) })
-    let frame = try readDataFrame(data, types: stringTypes)
-
-    let records = (0..<frame.shape.rows).map { rowIndex in
-      CSVRecord(
-        row: rowIndex + 2,
-        fields: frame.columns.map { column in
-          frame[row: rowIndex][column.name] as? String ?? ""
-        })
-    }
-    return CSVDocument(headers: headers, records: records)
+  nonisolated static func read(
+    _ data: Data, preservingRawHeaders: Bool = false
+  ) throws -> CSVDocument {
+    try read(data, preservingRawHeaders: preservingRawHeaders, checkCancellation: {})
   }
 
   /// Reads CSV records with cooperative cancellation checks between the
   /// synchronous TabularData passes and while materializing records.
-  nonisolated static func readCancellable(_ data: Data) async throws -> CSVDocument {
-    try Task.checkCancellation()
+  nonisolated static func readCancellable(
+    _ data: Data, preservingRawHeaders: Bool = false
+  ) async throws -> CSVDocument {
+    try read(data, preservingRawHeaders: preservingRawHeaders) {
+      try Task.checkCancellation()
+    }
+  }
+
+  private nonisolated static func read(
+    _ data: Data, preservingRawHeaders: Bool, checkCancellation: () throws -> Void
+  ) throws -> CSVDocument {
+    try checkCancellation()
     let data = stripUTF8BOM(from: data)
     guard !data.isEmpty else {
       return CSVDocument(headers: [], records: [])
     }
 
-    let discovered = try readDataFrame(data)
-    try Task.checkCancellation()
-    let headers = discovered.columns.map(\.name)
+    // Generated column names allow duplicate and blank header cells to be read as data.
+    let discovered = try readDataFrame(data, hasHeaderRow: !preservingRawHeaders)
+    try checkCancellation()
+    let columnNames = discovered.columns.map(\.name)
     let stringTypes = Dictionary(
-      uniqueKeysWithValues: headers.map { ($0, CSVType.string) })
-    let frame = try readDataFrame(data, types: stringTypes)
-    try Task.checkCancellation()
+      uniqueKeysWithValues: columnNames.map { ($0, CSVType.string) })
+    let frame = try readDataFrame(
+      data, types: stringTypes, hasHeaderRow: !preservingRawHeaders)
+    try checkCancellation()
 
+    let headerRowCount = preservingRawHeaders ? min(1, frame.shape.rows) : 0
+    let headers =
+      if headerRowCount == 1 {
+        columnNames.map { frame[row: 0][$0] as? String ?? "" }
+      } else {
+        preservingRawHeaders ? [] : columnNames
+      }
     var records: [CSVRecord] = []
-    records.reserveCapacity(frame.shape.rows)
-    for rowIndex in 0..<frame.shape.rows {
-      try Task.checkCancellation()
+    records.reserveCapacity(frame.shape.rows - headerRowCount)
+    for rowIndex in headerRowCount..<frame.shape.rows {
+      try checkCancellation()
       records.append(
         CSVRecord(
-          row: rowIndex + 2,
-          fields: frame.columns.map { column in
-            frame[row: rowIndex][column.name] as? String ?? ""
-          }))
+          row: rowIndex + 2 - headerRowCount,
+          fields: columnNames.map { frame[row: rowIndex][$0] as? String ?? "" }))
     }
     return CSVDocument(headers: headers, records: records)
   }
 
   private nonisolated static func readDataFrame(
     _ data: Data,
-    types: [String: CSVType] = [:]
+    types: [String: CSVType] = [:],
+    hasHeaderRow: Bool = true
   ) throws -> DataFrame {
     do {
       return try DataFrame(
         csvData: data,
         types: types,
         options: CSVReadingOptions(
-          hasHeaderRow: true,
+          hasHeaderRow: hasHeaderRow,
           nilEncodings: [""],
           ignoresEmptyLines: true,
           usesQuoting: true,

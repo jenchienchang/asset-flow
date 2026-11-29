@@ -33,7 +33,8 @@ extension BackupService {
     }
 
     var documents: [String: BackupCSVDocument] = [:]
-    let requiredFiles = version == .v5 ? BackupCSV.allCSVFileNames : BackupCSV.commonCSVFileNames
+    let requiredFiles =
+      version.hasPlatformRecords ? BackupCSV.allCSVFileNames : BackupCSV.commonCSVFileNames
     for fileName in requiredFiles {
       let fileURL = dir.appending(path: fileName)
       guard FileManager.default.fileExists(atPath: fileURL.path) else {
@@ -67,7 +68,8 @@ extension BackupService {
       }
     }
 
-    let platforms = parsePlatforms(documents[BackupCSV.Platforms.fileName], issues: &issues)
+    let platforms = parsePlatforms(
+      documents[BackupCSV.Platforms.fileName], version: version, issues: &issues)
     let categories = parseCategories(
       documents[BackupCSV.Categories.fileName], version: version, issues: &issues)
     let assets = parseAssets(
@@ -163,13 +165,13 @@ extension BackupService {
           ? BackupCSV.Categories.headers : BackupCSV.Categories.v3Headers)
 
     case BackupCSV.Assets.fileName:
-      version == .v5
+      version.hasPlatformRecords
         ? BackupCSV.Assets.headers
         : (version.rawValue >= BackupFormatVersion.v3.rawValue
           ? BackupCSV.Assets.v4Headers : BackupCSV.Assets.v2Headers)
 
     case BackupCSV.Platforms.fileName:
-      BackupCSV.Platforms.headers
+      version == .v5 ? BackupCSV.Platforms.v5Headers : BackupCSV.Platforms.headers
 
     case BackupCSV.Snapshots.fileName:
       BackupCSV.Snapshots.headers

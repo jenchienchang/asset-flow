@@ -26,14 +26,25 @@ final class Platform {
   private(set) var normalizedName: String
   var displayOrder: Int
 
+  private(set) var assetCSVMappingData: Data?
+
+  var assetCSVMapping: CSVColumnMapping? {
+    assetCSVMappingData.flatMap { try? CSVColumnMapping.decodeSavedAssetMapping($0) }
+  }
+
+  func setAssetCSVMapping(_ mapping: CSVColumnMapping?) throws {
+    assetCSVMappingData = try mapping?.encodeSavedAssetMapping()
+  }
+
   @Relationship(deleteRule: .deny, inverse: \Asset.platformRecord)
   private(set) var assets: [Asset]?
 
-  init(id: UUID = UUID(), name: String, displayOrder: Int = 0) {
+  init(id: UUID = UUID(), name: String, displayOrder: Int = 0, assetCSVMappingData: Data? = nil) {
     self.id = id
     self.name = name.collapsingWhitespace
     normalizedName = name.normalizedForIdentity
     self.displayOrder = displayOrder
+    self.assetCSVMappingData = assetCSVMappingData
     assets = []
   }
 

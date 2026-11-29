@@ -102,7 +102,7 @@ struct CSVParseResult<T: Sendable>: Sendable {
 
 /// Background result for the first phase of a CSV import.
 enum CSVImportPreparation: Sendable {
-  case parsedAsset(data: Data, result: CSVParseResult<AssetCSVRow>)
+  case parsedAsset(data: Data, result: CSVParseResult<AssetCSVRow>, usedSavedMapping: Bool = false)
   case parsedCashFlow(data: Data, result: CSVParseResult<CashFlowCSVRow>)
   /// `sampleRows` contains all parsed data rows for the mapping preview.
   case needsMapping(
@@ -164,6 +164,15 @@ enum CSVColumnSchema: CaseIterable, Sendable {
   case assetWithoutPlatform
   case cashFlow
 
+  nonisolated var usesPlatformColumnForFiltering: Bool {
+    if case .assetWithoutPlatform = self { true } else { false }
+  }
+
+  nonisolated func platformFilterColumn(in headers: [String]) -> Int? {
+    guard usesPlatformColumnForFiltering else { return nil }
+    return try? CSVParsingService.bulkAssetPlatformColumn(in: headers).get()
+  }
+
   nonisolated var requiredColumns: [CanonicalColumn] {
     switch self {
     case .asset, .assetWithoutPlatform: [.assetName, .marketValue]
@@ -193,6 +202,97 @@ struct CSVColumnMapping: Sendable {
   nonisolated func index(for column: CanonicalColumn) -> Int? {
     columnMap[column]
   }
+
+  nonisolated var assignsPlatformFilterColumn: Bool {
+    schema.platformFilterColumn(in: rawHeaders).map { columnMap.values.contains($0) } ?? false
+  }
+
+  nonisolated func remapped(to headers: [String]) -> Self? {
+    let original = Self.normalizedHeaders(rawHeaders)
+    let incoming = Self.normalizedHeaders(headers)
+    guard Self.hasUniqueNonblankHeaders(original), Self.hasUniqueNonblankHeaders(incoming),
+      Set(original) == Set(incoming),
+      schema.requiredColumns.allSatisfy({ columnMap[$0] != nil }),
+      Set(columnMap.values).count == columnMap.count,
+      columnMap.allSatisfy({
+        schema.allColumns.contains($0.key) && original.indices.contains($0.value)
+      })
+    else { return nil }
+
+    let newIndices = Dictionary(uniqueKeysWithValues: zip(incoming, incoming.indices))
+    let assignments = columnMap.compactMapValues { newIndices[original[$0]] }
+    return Self(schema: schema, columnMap: assignments, rawHeaders: headers)
+  }
+
+  nonisolated static func normalizedHeaders(_ headers: [String]) -> [String] {
+    headers.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+  }
+
+  nonisolated static func hasUniqueNonblankHeaders(_ headers: [String]) -> Bool {
+    !headers.isEmpty && !headers.contains("") && Set(headers).count == headers.count
+  }
+
+  nonisolated func encodeSavedAssetMapping() throws -> Data {
+    guard case .assetWithoutPlatform = schema, remapped(to: rawHeaders) != nil,
+      !assignsPlatformFilterColumn
+    else {
+      throw PlatformError.invalidCSVMapping
+    }
+    let assignments = Dictionary(
+      uniqueKeysWithValues: columnMap.map { ($0.key.rawValue, $0.value) })
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .sortedKeys
+    return try encoder.encode(SavedAssetCSVMapping(headers: rawHeaders, assignments: assignments))
+  }
+
+  nonisolated static func decodeSavedAssetMapping(_ data: Data) throws -> Self {
+    let saved = try JSONDecoder().decode(SavedAssetCSVMapping.self, from: data)
+    let assignments = try saved.assignments.map { name, index in
+      guard let field = CanonicalColumn(rawValue: name) else {
+        throw PlatformError.invalidCSVMapping
+      }
+      return (field, index)
+    }
+    let mapping = Self(
+      schema: .assetWithoutPlatform, columnMap: Dictionary(uniqueKeysWithValues: assignments),
+      rawHeaders: saved.headers)
+    guard mapping.remapped(to: saved.headers) != nil else { throw PlatformError.invalidCSVMapping }
+    return mapping
+  }
+}
+
+private nonisolated struct SavedAssetCSVMapping: Codable {
+  let headers: [String]
+  let assignments: [String: Int]
+}
+
+/// The import choices for one named platform in the current snapshot draft.
+struct CSVAssetMappingDraft: Sendable {
+  private(set) var rememberedMapping: CSVColumnMapping?
+  private var uncheckedLayouts: Set<[String]> = []
+
+  mutating func recordImport(_ mapping: CSVColumnMapping, remember: Bool) {
+    let layout = CSVColumnMapping.normalizedHeaders(mapping.rawHeaders).sorted()
+    if remember && mapping.schema == .assetWithoutPlatform
+      && mapping.remapped(to: mapping.rawHeaders) != nil && !mapping.assignsPlatformFilterColumn
+    {
+      rememberedMapping = mapping
+      uncheckedLayouts.remove(layout)
+    } else {
+      rememberedMapping = nil
+      uncheckedLayouts.insert(layout)
+    }
+  }
+
+  nonisolated func hasUncheckedLayout(_ normalizedHeaders: [String]) -> Bool {
+    uncheckedLayouts.contains(normalizedHeaders.sorted())
+  }
+}
+
+struct BulkAssetCSVImportOptions: Sendable {
+  let draft: CSVAssetMappingDraft
+  let savedMapping: CSVColumnMapping?
+  let forceMappingReview: Bool
 }
 
 /// Result of attempting auto-detection of column mapping.

@@ -45,6 +45,10 @@ enum BulkEntryPlatform: Equatable, Identifiable {
     if case .persisted(let platform) = self { platform.id } else { nil }
   }
 
+  var savedAssetCSVMapping: CSVColumnMapping? {
+    if case .persisted(let platform) = self { platform.assetCSVMapping } else { nil }
+  }
+
   var name: String {
     switch self {
     case .persisted(let platform): platform.name

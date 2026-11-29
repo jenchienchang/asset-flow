@@ -125,7 +125,9 @@ enum ColumnMappingPreviewLayout {
     try Task.checkCancellation()
 
     var assignments = [CanonicalColumn?](repeating: nil, count: headers.count)
-    for (column, index) in initialMapping where assignments.indices.contains(index) {
+    let platformFilterColumn = schema.platformFilterColumn(in: headers)
+    for (column, index) in initialMapping
+    where assignments.indices.contains(index) && index != platformFilterColumn {
       assignments[index] = column
     }
     var pickerWidths: [Int: CGFloat] = [:]
@@ -133,6 +135,10 @@ enum ColumnMappingPreviewLayout {
     for index in headers.indices {
       if index.isMultiple(of: 256) {
         try Task.checkCancellation()
+      }
+      if index == platformFilterColumn {
+        pickerWidths[index] = NSHostingView(rootView: PlatformFilterColumnCell()).fittingSize.width
+        continue
       }
       let selection = assignments[index]
       if let measured = measuredSelections[selection] {
@@ -193,10 +199,22 @@ struct ColumnMappingPreviewScrollView<Content: View>: View {
   }
 }
 
+private struct PlatformFilterColumnCell: View {
+  var body: some View {
+    Text("Used to filter rows", tableName: "Import")
+      .font(.callout)
+      .foregroundStyle(.secondary)
+      .fixedSize(horizontal: true, vertical: false)
+      .padding(.horizontal, ColumnMappingPreviewLayout.cellHorizontalPadding)
+      .accessibilityLabel(Text("Platform column, used to filter rows", tableName: "Import"))
+  }
+}
+
 private struct ColumnMappingPickerCell: View {
   let schema: CSVColumnSchema
   @Binding var selection: CanonicalColumn?
   let isDuplicate: Bool
+  var accessibilityLabel = ""
 
   var body: some View {
     Picker("", selection: $selection) {
@@ -204,11 +222,12 @@ private struct ColumnMappingPickerCell: View {
         .tag(CanonicalColumn?.none)
 
       ForEach(schema.allColumns) { column in
-        Text(column.rawValue)
+        Text(LocalizedStringKey(column.rawValue))
           .tag(CanonicalColumn?.some(column))
       }
     }
     .labelsHidden()
+    .accessibilityLabel(Text(verbatim: accessibilityLabel))
     .padding(.horizontal, 4)
     .padding(.vertical, 4)
     .overlay(
@@ -225,18 +244,29 @@ private struct ColumnMappingPickerCell: View {
 /// allowing users to assign each CSV column to a canonical field or skip it.
 /// Auto-detected mappings are pre-selected.
 struct ColumnMappingSheet: View {
+  struct BulkEntryOptions {
+    let isRemembered: Bool
+    let canRemember: Bool
+    let replacesSavedMapping: Bool
+    let replacesCSVValues: Bool
+  }
+
   let rawHeaders: [String]
   let schema: CSVColumnSchema
   let sampleRows: [[String]]
   let preparedColumnWidths: [CGFloat]
-  let initialMapping: [CanonicalColumn: Int]
+  private let accessibilityLabels: [String]
+  private let platformFilterColumn: Int?
   let parentSize: CGSize
   let showsAlternatingRowBackgrounds: Bool
-  let onConfirm: (CSVColumnMapping) -> Void
+  let bulkEntryOptions: BulkEntryOptions?
+  let confirmTitle: String
+  let onConfirm: (CSVColumnMapping, Bool) -> Void
   let onCancel: () -> Void
 
   @State private var columnAssignments: [CanonicalColumn?]
   @State private var pickerCellWidths: [Int: CGFloat] = [:]
+  @State private var rememberMapping: Bool
 
   init(
     rawHeaders: [String],
@@ -246,25 +276,33 @@ struct ColumnMappingSheet: View {
     initialMapping: [CanonicalColumn: Int],
     parentSize: CGSize,
     showsAlternatingRowBackgrounds: Bool = false,
-    onConfirm: @escaping (CSVColumnMapping) -> Void,
+    bulkEntryOptions: BulkEntryOptions? = nil,
+    confirmTitle: String = String(localized: "Confirm", table: "Import"),
+    onConfirm: @escaping (CSVColumnMapping, Bool) -> Void,
     onCancel: @escaping () -> Void
   ) {
     self.rawHeaders = rawHeaders
     self.schema = schema
     self.sampleRows = sampleRows
     self.preparedColumnWidths = preparedColumnWidths
-    self.initialMapping = initialMapping
+    let platformFilterColumn = schema.platformFilterColumn(in: rawHeaders)
+    self.platformFilterColumn = platformFilterColumn
+    self.accessibilityLabels = Self.pickerAccessibilityLabels(headers: rawHeaders)
     self.parentSize = parentSize
     self.showsAlternatingRowBackgrounds = showsAlternatingRowBackgrounds
+    self.bulkEntryOptions = bulkEntryOptions
+    self.confirmTitle = confirmTitle
     self.onConfirm = onConfirm
     self.onCancel = onCancel
 
     // Build initial assignments array from the partial mapping (inverse: index → column)
     var assignments = [CanonicalColumn?](repeating: nil, count: rawHeaders.count)
-    for (column, index) in initialMapping where index < rawHeaders.count {
+    for (column, index) in initialMapping
+    where rawHeaders.indices.contains(index) && index != platformFilterColumn {
       assignments[index] = column
     }
     _columnAssignments = State(initialValue: assignments)
+    _rememberMapping = State(initialValue: bulkEntryOptions?.isRemembered ?? false)
   }
 
   // MARK: - Computed
@@ -350,6 +388,9 @@ struct ColumnMappingSheet: View {
         .fixedSize(horizontal: false, vertical: true)
         table
         statusBar
+        if let bulkEntryOptions {
+          bulkEntryControls(bulkEntryOptions)
+        }
       }
       .padding()
 
@@ -360,14 +401,60 @@ struct ColumnMappingSheet: View {
         Button(String(localized: "Cancel", table: "Import")) {
           onCancel()
         }
-        Button(String(localized: "Confirm", table: "Import")) {
+        .keyboardShortcut(.cancelAction)
+        Button(confirmTitle) {
           confirmMapping()
         }
         .buttonStyle(.borderedProminent)
+        .keyboardShortcut(.defaultAction)
         .disabled(isConfirmDisabled)
       }
       .padding()
     }
+  }
+
+  private func bulkEntryControls(_ options: BulkEntryOptions) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      if platformFilterColumn != nil {
+        Text("The Platform column filters out rows for other platforms.", tableName: "Import")
+          .font(.callout)
+          .foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      if options.replacesCSVValues {
+        Text(
+          "Import replaces the existing CSV values for this platform in this draft.",
+          tableName: "Import"
+        )
+        .font(.callout)
+      }
+      Toggle(isOn: $rememberMapping) {
+        Text("Remember this mapping for future imports", tableName: "Import")
+      }
+      .toggleStyle(.checkbox)
+      .disabled(!options.canRemember)
+      .accessibilityHint(rememberExplanation(options))
+      Text(rememberExplanation(options))
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+  }
+
+  private func rememberExplanation(_ options: BulkEntryOptions) -> String {
+    if !options.canRemember {
+      return String(
+        localized: "Blank or duplicate headers allow a one-time import only.", table: "Import")
+    }
+    if options.replacesSavedMapping {
+      return String(
+        localized:
+          "Use this mapping again in this draft. It replaces the saved mapping after Save Snapshot succeeds.",
+        table: "Import")
+    }
+    return String(
+      localized: "Use this mapping again in this draft. It is saved after Save Snapshot succeeds.",
+      table: "Import")
   }
 
   private var pickerCellMeasurement: some View {
@@ -475,13 +562,34 @@ struct ColumnMappingSheet: View {
 
   // MARK: - Picker Cell
 
+  static func pickerAccessibilityLabels(headers: [String]) -> [String] {
+    let normalizedHeaders = CSVColumnMapping.normalizedHeaders(headers)
+    let counts = normalizedHeaders.reduce(into: [String: Int]()) { counts, header in
+      counts[header, default: 0] += 1
+    }
+    return headers.enumerated().map { index, header in
+      let normalized = normalizedHeaders[index]
+      if normalized.isEmpty {
+        return String(localized: "Column \(index + 1)", table: "Import")
+      }
+      if counts[normalized, default: 0] > 1 {
+        let title = header.trimmingCharacters(in: .whitespacesAndNewlines)
+        return String(localized: "Column \(index + 1): \(title)", table: "Import")
+      }
+      return header
+    }
+  }
+
+  @ViewBuilder
   private func pickerCell(at index: Int, duplicates: Set<CanonicalColumn>) -> some View {
-    let isDuplicate =
-      columnAssignments[index].map { duplicates.contains($0) } ?? false
-    return ColumnMappingPickerCell(
-      schema: schema,
-      selection: $columnAssignments[index],
-      isDuplicate: isDuplicate)
+    if index == platformFilterColumn {
+      PlatformFilterColumnCell()
+    } else {
+      let isDuplicate = columnAssignments[index].map { duplicates.contains($0) } ?? false
+      ColumnMappingPickerCell(
+        schema: schema, selection: $columnAssignments[index], isDuplicate: isDuplicate,
+        accessibilityLabel: accessibilityLabels[index])
+    }
   }
 
   // MARK: - Status Bar
@@ -532,7 +640,7 @@ struct ColumnMappingSheet: View {
     }
     let mapping = CSVColumnMapping(
       schema: schema, columnMap: columnMap, rawHeaders: rawHeaders)
-    onConfirm(mapping)
+    onConfirm(mapping, bulkEntryOptions?.canRemember == true && rememberMapping)
   }
 }
 

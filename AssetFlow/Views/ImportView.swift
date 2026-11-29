@@ -108,7 +108,7 @@ struct ImportView: View {
         preparedColumnWidths: viewModel.pendingPreviewColumnWidths,
         initialMapping: viewModel.pendingPartialMapping,
         parentSize: parentSize,
-        onConfirm: { mapping in
+        onConfirm: { mapping, _ in
           startImportTask { @MainActor in
             await viewModel.confirmColumnMapping(mapping)
           }

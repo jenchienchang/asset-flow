@@ -120,7 +120,9 @@ nonisolated enum BackupService {
     return BackupExportPayload(
       manifest: manifest,
       platforms: platforms.map {
-        BackupPlatformRecord(id: $0.id, name: $0.name, displayOrder: $0.displayOrder)
+        BackupPlatformRecord(
+          id: $0.id, name: $0.name, displayOrder: $0.displayOrder,
+          assetCSVMappingData: $0.assetCSVMappingData)
       },
       categories: categoryRecords,
       assets: assetRecords,
