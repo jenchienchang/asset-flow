@@ -29,6 +29,7 @@ import UniformTypeIdentifiers
 /// to recreate the editor after selection or whole-store replacement,
 /// because `@State` ViewModel initialization only runs on first view creation.
 struct PlatformDetailView: View {
+  private let contentPaneSize: CGSize
   @State private var viewModel: PlatformDetailViewModel
   @Query private var queryPlatforms: [Platform]
   @Query private var queryAssets: [Asset]
@@ -37,9 +38,9 @@ struct PlatformDetailView: View {
   @State private var showSaveError = false
   @State private var saveErrorMessage = ""
   @State private var valueChartRange: ChartTimeRange = .all
-  @State private var parentSize: CGSize = .zero
 
-  init(platform: Platform, modelContext: ModelContext) {
+  init(platform: Platform, modelContext: ModelContext, contentPaneSize: CGSize) {
+    self.contentPaneSize = contentPaneSize
     _viewModel = State(
       wrappedValue: PlatformDetailViewModel(platform: platform, modelContext: modelContext))
   }
@@ -51,18 +52,13 @@ struct PlatformDetailView: View {
       } else {
         Form {
           platformDetailsSection
-          PlatformAssetCSVMappingSection(viewModel: viewModel, parentSize: parentSize)
           assetsSection
           valueHistorySection
+          PlatformAssetCSVMappingSection(viewModel: viewModel, parentSize: contentPaneSize)
         }
       }
     }
     .formStyle(.grouped)
-    .onGeometryChange(for: CGSize.self) {
-      $0.size
-    } action: {
-      parentSize = $0
-    }
     .navigationTitle(viewModel.platformName)
     .refreshOnStoreChanges { viewModel.requestRefresh() }
     .onAppear {
@@ -173,17 +169,33 @@ struct PlatformDetailView: View {
 private struct PlatformAssetCSVMappingSection: View {
   let viewModel: PlatformDetailViewModel
   let parentSize: CGSize
+  @AppLocked private var isAppLocked
 
   private struct Editor: Identifiable {
     let id = UUID()
     let headers: [String]
+    let rows: [[String]]
     let assignments: [CanonicalColumn: Int]
     let widths: [CGFloat]
+    let edits = CSVColumnMappingEdits()
+  }
+
+  private enum PreparationSource {
+    case savedMapping
+    case csvFile
+
+    var progressLabel: Text {
+      switch self {
+      case .savedMapping: Text("Preparing mapping editor…", tableName: "Platform")
+      case .csvFile: Text("Reading CSV…", tableName: "Platform")
+      }
+    }
   }
 
   @State private var editor: Editor?
-  @State private var showFileImporter = false
-  @State private var preparationTask: Task<Void, Never>?
+  @State private var csvFileImport = CSVFileImportPresentation<Void>()
+  @State private var showClearMappingConfirmation = false
+  @State private var preparation: (source: PreparationSource, task: Task<Void, Never>)?
   @State private var showError = false
   @State private var showEditorError = false
   @State private var errorMessage = ""
@@ -200,73 +212,131 @@ private struct PlatformAssetCSVMappingSection: View {
             }
           }
         }
-        Button(String(localized: "Edit Mapping…", table: "Platform")) {
+        mappingAction(String(localized: "Edit Mapping…", table: "Platform"), source: .savedMapping)
+        {
           prepareEditor(savedMapping: mapping)
         }
         Button(String(localized: "Clear Mapping", table: "Platform"), role: .destructive) {
-          saveMapping(nil)
+          showClearMappingConfirmation = true
         }
+        .modifier(
+          LockAwarePrompt(
+            title: Text("Clear the saved CSV mapping?", tableName: "Platform"),
+            isPresented: $showClearMappingConfirmation, style: .confirmationDialog,
+            titleVisibility: .visible
+          ) {
+            Button(String(localized: "Clear Mapping", table: "Platform"), role: .destructive) {
+              saveMapping(nil)
+            }
+            Button("Cancel", role: .cancel) {}
+          } message: {
+            Text(
+              "You can save a new mapping during a future Bulk Entry import.", tableName: "Platform"
+            )
+          })
       } else {
         Text("No saved asset CSV mapping", tableName: "Platform")
           .foregroundStyle(.secondary)
       }
-      Button(String(localized: "Choose CSV for Headers…", table: "Platform")) {
-        showFileImporter = true
-      }
-      if preparationTask != nil {
-        ProgressView {
-          Text("Reading CSV headers…", tableName: "Platform")
-        }
-        .controlSize(.small)
+      mappingAction(
+        String(localized: "Choose CSV for Headers…", table: "Platform"), source: .csvFile
+      ) {
+        csvFileImport.request(())
       }
     } header: {
       Text("Asset CSV Mapping", tableName: "Platform")
     }
-    .disabled(preparationTask != nil)
-    .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.commaSeparatedText]) {
-      result in
-      switch result {
-      case .success(let url): prepareEditor(file: url)
+    .disabled(isAppLocked || preparation != nil)
+    .modifier(
+      CSVFileImporter(presentation: $csvFileImport) { _, result in
+        switch result {
+        case .success(let urls):
+          if let url = urls.first { prepareEditor(file: url) }
 
-      case .failure(let error):
-        if (error as NSError).code != NSUserCancelledError { showMappingError(error) }
+        case .failure(let error):
+          showMappingError(error)
+        }
       }
-    }
-    .sheet(item: $editor) { editor in
-      ColumnMappingSheet(
-        rawHeaders: editor.headers, schema: .assetWithoutPlatform, sampleRows: [],
-        preparedColumnWidths: editor.widths, initialMapping: editor.assignments,
-        parentSize: parentSize, confirmTitle: String(localized: "Save Mapping", table: "Platform"),
-        onConfirm: { mapping, _ in saveMapping(mapping) }, onCancel: { self.editor = nil }
-      )
-      .alert("Save Error", isPresented: $showEditorError) {
-        Button("OK") {}
-      } message: {
-        Text(errorMessage)
+    )
+    .modifier(
+      CSVMappingSheetPresentation(
+        isPresented: Binding(get: { editor != nil }, set: { if !$0 { editor = nil } })
+      ) {
+        if let editor {
+          ColumnMappingSheet(
+            rawHeaders: editor.headers, schema: .assetWithoutPlatform, sampleRows: editor.rows,
+            preparedColumnWidths: editor.widths, initialMapping: editor.assignments,
+            parentSize: parentSize, edits: editor.edits,
+            confirmTitle: String(localized: "Save Mapping", table: "Platform"),
+            onConfirm: { mapping, _ in saveMapping(mapping) }, onCancel: { self.editor = nil }
+          )
+          .modifier(mappingErrorPrompt(isPresented: $showEditorError))
+        }
       }
-    }
-    .alert("Save Error", isPresented: $showError) {
-      Button("OK") {}
+    )
+    .modifier(mappingErrorPrompt(isPresented: $showError))
+    .onDisappear(perform: cancelMappingInteractions)
+  }
+
+  private func mappingErrorPrompt(isPresented: Binding<Bool>) -> some ViewModifier {
+    LockAwarePrompt(
+      title: Text("Save Error"), isPresented: isPresented, retainsRequestOnLock: true
+    ) {
+      Button("OK", role: .cancel) {
+        guard !isAppLocked else { return }
+        isPresented.wrappedValue = false
+        errorMessage = ""
+      }
     } message: {
       Text(errorMessage)
     }
-    .onDisappear { preparationTask?.cancel() }
+  }
+
+  private func cancelMappingInteractions() {
+    csvFileImport.cancel()
+    showClearMappingConfirmation = false
+    showError = false
+    showEditorError = false
+    errorMessage = ""
+    preparation?.task.cancel()
+  }
+
+  private func mappingAction(
+    _ title: String, source: PreparationSource, action: @escaping () -> Void
+  ) -> some View {
+    HStack {
+      Button(title, action: action)
+      Spacer()
+      Color.clear
+        .frame(width: 20, height: 20)
+        .overlay {
+          DelayedCSVLoadingIndicator(isLoading: preparation?.source == source) {
+            ProgressView()
+              .controlSize(.small)
+              .accessibilityLabel(source.progressLabel)
+          }
+        }
+    }
   }
 
   private func prepareEditor(savedMapping: CSVColumnMapping? = nil, file: URL? = nil) {
-    preparationTask = Task { @MainActor in
-      defer { preparationTask = nil }
+    guard !isAppLocked, preparation == nil else { return }
+    let source: PreparationSource = file == nil ? .savedMapping : .csvFile
+    let task = Task { @MainActor in
+      defer { preparation = nil }
       do {
-        let headers: [String]
+        let document: CSVDocument
         if let file {
           let bytes = try await CSVFileReader.read(from: file)
-          headers = try await CSVRecordReader.readCancellable(bytes, preservingRawHeaders: true)
-            .headers
+          document = try await CSVRecordReader.readCancellable(bytes, preservingRawHeaders: true)
         } else {
-          headers = savedMapping?.rawHeaders ?? []
+          document = CSVDocument(headers: savedMapping?.rawHeaders ?? [], records: [])
         }
+        try Task.checkCancellation()
+        let headers = document.headers
         guard CSVColumnMapping.hasUniqueNonblankHeaders(CSVColumnMapping.normalizedHeaders(headers))
         else {
+          try await AuthenticationService.shared.waitForCSVAccess()
           errorMessage = String(
             localized: "Use a CSV with unique, nonblank headers to save a mapping.",
             table: "Platform")
@@ -285,22 +355,27 @@ private struct PlatformAssetCSVMappingSection: View {
           case .needsUserMapping(_, let partial): assignments = partial
           }
         }
+        let rows = document.records.map(\.fields)
         let widths = try await ColumnMappingPreviewLayout.prepareColumnWidths(
-          headers: headers, rows: [], schema: .assetWithoutPlatform, initialMapping: assignments)
-        try Task.checkCancellation()
-        editor = Editor(headers: headers, assignments: assignments, widths: widths)
+          headers: headers, rows: rows, schema: .assetWithoutPlatform, initialMapping: assignments)
+        try await AuthenticationService.shared.waitForCSVAccess()
+        editor = Editor(headers: headers, rows: rows, assignments: assignments, widths: widths)
       } catch is CancellationError {
         return
       } catch let error as CSVRecordReaderError {
+        guard (try? await AuthenticationService.shared.waitForCSVAccess()) != nil else { return }
         errorMessage = CSVParsingService.csvError(from: error).message
         showError = true
       } catch {
+        guard (try? await AuthenticationService.shared.waitForCSVAccess()) != nil else { return }
         showMappingError(error)
       }
     }
+    preparation = (source, task)
   }
 
   private func saveMapping(_ mapping: CSVColumnMapping?) {
+    guard !isAppLocked else { return }
     do {
       try viewModel.saveAssetCSVMapping(mapping)
       editor = nil
@@ -323,9 +398,12 @@ private struct PlatformAssetCSVMappingSection: View {
 
 #Preview("Platform Detail") {
   NavigationStack {
-    PlatformDetailView(
-      platform: Platform(name: "Firstrade"),
-      modelContext: PreviewContainer.container.mainContext
-    )
+    GeometryReader { geometry in
+      PlatformDetailView(
+        platform: Platform(name: "Firstrade"),
+        modelContext: PreviewContainer.container.mainContext,
+        contentPaneSize: geometry.size
+      )
+    }
   }
 }

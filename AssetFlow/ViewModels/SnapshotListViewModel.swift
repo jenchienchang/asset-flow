@@ -139,6 +139,7 @@ class SnapshotListViewModel {
   private let modelContext: ModelContext
   private let fetcher: any ModelFetching
   private let settingsService: SettingsService
+  private let authentication: AuthenticationService
 
   /// Pre-computed row data for all snapshots, keyed by snapshot ID.
   var snapshots: [Snapshot] = []
@@ -148,11 +149,13 @@ class SnapshotListViewModel {
   init(
     modelContext: ModelContext,
     settingsService: SettingsService? = nil,
-    fetcher: (any ModelFetching)? = nil
+    fetcher: (any ModelFetching)? = nil,
+    authentication: AuthenticationService = .shared
   ) {
     self.modelContext = modelContext
     self.fetcher = fetcher ?? ModelContextFetcher(modelContext: modelContext)
     self.settingsService = settingsService ?? .shared
+    self.authentication = authentication
   }
 
   /// Coalesces source-observation and query notifications before refreshing.
@@ -198,9 +201,10 @@ class SnapshotListViewModel {
   ///   - copyFromLatest: If true, copies all direct asset values from the most
   ///     recent prior snapshot as new records.
   /// - Returns: The newly created Snapshot.
-  /// - Throws: `SnapshotError.futureDateNotAllowed` or `SnapshotError.dateAlreadyExists`.
+  /// - Throws: `CancellationError` while locked, or a validation or persistence error.
   @discardableResult
   func createSnapshot(date: Date, copyFromLatest: Bool) throws -> Snapshot {
+    guard !authentication.isLocked else { throw CancellationError() }
     let normalizedDate = Calendar.current.startOfDay(for: date)
     let today = Calendar.current.startOfDay(for: Date())
 

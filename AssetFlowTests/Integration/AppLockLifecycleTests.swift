@@ -25,6 +25,32 @@ import Testing
 @Suite("App Lock Lifecycle Tests")
 @MainActor
 struct AppLockLifecycleTests {
+  @Test("CSV results wait while locked and cancellation prevents publication")
+  func csvResultsWaitForUnlock() async throws {
+    let service = AuthenticationService.createForTesting()
+    service.isLocked = true
+    var published = false
+    let cancelled = Task { @MainActor in
+      try await service.waitForCSVAccess()
+      published = true
+    }
+    await Task.yield()
+    #expect(!published)
+    cancelled.cancel()
+    await #expect(throws: CancellationError.self) { try await cancelled.value }
+    #expect(!published)
+
+    let resumed = Task { @MainActor in
+      try await service.waitForCSVAccess()
+      published = true
+    }
+    await Task.yield()
+    #expect(!published)
+    service.isLocked = false
+    try await resumed.value
+    #expect(published)
+  }
+
   private nonisolated final class SuccessfulLAContext: LAContext {
     override func evaluatePolicy(_: LAPolicy, localizedReason _: String) async throws -> Bool {
       true

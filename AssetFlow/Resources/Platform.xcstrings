@@ -31,6 +31,26 @@
         }
       }
     },
+    "Clear the saved CSV mapping?" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要清除已儲存的 CSV 欄位對應嗎？"
+          }
+        }
+      }
+    },
+    "You can save a new mapping during a future Bulk Entry import." : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日後透過批次輸入匯入時，可以儲存新的欄位對應。"
+          }
+        }
+      }
+    },
     "Edit Mapping…" : {
       "localizations" : {
         "zh-Hant" : {
@@ -51,12 +71,22 @@
         }
       }
     },
-    "Reading CSV headers…" : {
+    "Preparing mapping editor…" : {
       "localizations" : {
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在讀取 CSV 標題⋯"
+            "value" : "正在準備欄位對應編輯器⋯"
+          }
+        }
+      }
+    },
+    "Reading CSV…" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在讀取 CSV⋯"
           }
         }
       }

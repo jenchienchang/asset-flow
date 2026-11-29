@@ -28,6 +28,83 @@ extension EnvironmentValues {
   }
 }
 
+@propertyWrapper
+struct AppLocked: DynamicProperty {
+  @Environment(\.isAppLocked) private var environmentIsLocked
+
+  var wrappedValue: Bool {
+    Self.isLocked(
+      environment: environmentIsLocked, authentication: AuthenticationService.shared.isLocked)
+  }
+
+  nonisolated static func isLocked(environment: Bool, authentication: Bool) -> Bool {
+    environment || authentication
+  }
+}
+
+@MainActor
+enum LockedPresentationPolicy {
+  case dismiss
+  case suspend
+  case awaitAcknowledgment
+
+  func binding(
+    for request: Binding<Bool>, isLocked: @escaping () -> Bool, onDismiss: @escaping () -> Void = {}
+  ) -> Binding<Bool> {
+    Binding(
+      get: { !isLocked() && request.wrappedValue },
+      set: { visible in
+        guard self != .awaitAcknowledgment, !isLocked(), visible != request.wrappedValue else {
+          return
+        }
+        request.wrappedValue = visible
+        if !visible { onDismiss() }
+      })
+  }
+
+  func lockChanged(isLocked: Bool, request: Binding<Bool>) {
+    if isLocked && self == .dismiss { request.wrappedValue = false }
+  }
+}
+
+struct LockAwarePrompt<Actions: View, Message: View>: ViewModifier {
+  enum Style {
+    case alert
+    case confirmationDialog
+  }
+
+  @AppLocked private var isLocked
+  let title: Text
+  @Binding var isPresented: Bool
+  var style: Style = .alert
+  var titleVisibility: Visibility = .automatic
+  var retainsRequestOnLock = false
+  @ViewBuilder var actions: () -> Actions
+  @ViewBuilder var message: () -> Message
+
+  func body(content: Content) -> some View {
+    let policy: LockedPresentationPolicy = retainsRequestOnLock ? .awaitAcknowledgment : .dismiss
+    let unlockedPresentation = policy.binding(for: $isPresented, isLocked: { isLocked })
+    prompt(content: content, isPresented: unlockedPresentation)
+      .onChange(of: isLocked, initial: true) {
+        policy.lockChanged(isLocked: isLocked, request: $isPresented)
+      }
+  }
+
+  @ViewBuilder
+  private func prompt(content: Content, isPresented: Binding<Bool>) -> some View {
+    switch style {
+    case .alert:
+      content.alert(title, isPresented: isPresented, actions: actions, message: message)
+
+    case .confirmationDialog:
+      content.confirmationDialog(
+        title, isPresented: isPresented, titleVisibility: titleVisibility,
+        actions: actions, message: message)
+    }
+  }
+}
+
 // MARK: - Help
 
 extension View {

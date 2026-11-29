@@ -26,7 +26,7 @@ import SwiftUI
 struct SnapshotListView: View {
   @State private var viewModel: SnapshotListViewModel
   @Binding var selectedSnapshot: Snapshot?
-  @Environment(\.isAppLocked) private var isAppLocked
+  @AppLocked private var isAppLocked
 
   // The query is used only to invalidate the throwing view-model load when
   // SwiftData changes. Its result is never used as display or mutation data.
@@ -299,6 +299,7 @@ struct NewSnapshotSheet: View {
   let onBulkEntry: (Date) -> Void
 
   @Environment(\.dismiss) private var dismiss
+  @AppLocked private var isAppLocked
 
   @Query(sort: \Snapshot.date) private var allSnapshots: [Snapshot]
 
@@ -317,6 +318,20 @@ struct NewSnapshotSheet: View {
   }
 
   var body: some View {
+    Group {
+      if isAppLocked {
+        Color(nsColor: .windowBackgroundColor)
+          .accessibilityHidden(true)
+      } else {
+        unlockedForm
+      }
+    }
+    .onChange(of: isAppLocked, initial: true) {
+      if isAppLocked { dismiss() }
+    }
+  }
+
+  private var unlockedForm: some View {
     NavigationStack {
       Form {
         DatePicker(
@@ -369,6 +384,7 @@ struct NewSnapshotSheet: View {
   }
 
   private func createSnapshot() {
+    guard !isAppLocked else { return }
     if creationMode == .bulkEntry {
       onBulkEntry(snapshotDate)
       dismiss()
@@ -379,6 +395,8 @@ struct NewSnapshotSheet: View {
         date: snapshotDate, copyFromLatest: false)
       onCreate?(snapshot)
       dismiss()
+    } catch is CancellationError {
+      return
     } catch {
       errorMessage = error.localizedDescription
       showError = true

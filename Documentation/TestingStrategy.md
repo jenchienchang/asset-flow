@@ -137,4 +137,10 @@ The [Unit Tests workflow](../.github/workflows/unit-tests.yml) runs Swift tests 
 
 `AuthenticationServiceTests` injects a clock and controllable scheduler. Its transition matrix covers both trigger orders, every timeout pair, ties, duplicate events, and activation just before, exactly at, and after the deadline. Additional sequences cover timeout snapshots, reordered receipts, disablement, failed and successful authentication, stale callbacks, and new cycles at equal or earlier wall-clock values. Tests deliver events through the public policy boundary rather than mutating a pending timestamp. `AppLockLifecycleTests` retains launch, Settings-only, both notification-source, queued activation, and authentication boundary coverage.
 
+`LockedPresentationPolicyTests` checks both lock sources, confirmation cancellation, error retention, and mapping draft resumption without creating windows. `CSVFileImportPresentationTests` checks cancellation, target retention, and stale callbacks after a file picker request is replaced. The native lock presentation tests are skipped by default. Run this command to verify AppKit dismissal and reopening with test-owned windows.
+
+```bash
+TEST_RUNNER_ASSETFLOW_NATIVE_LOCK_TESTS=1 .codex/skills/test/run-tests.py
+```
+
 The approved settings rule is to retain each event's captured timeout until its cycle ends; disabling still cancels immediately. Production elapsed time includes sleep and ignores wall-clock changes. Real-window checks above remain required on supported hardware, including inactive-window repaint, sleep/resume, system authentication, and locked hover/help. Automated tests do not establish those interactive properties.

@@ -18,6 +18,45 @@
 import AppKit
 import SwiftUI
 
+/// Keeps a mapping draft alive while its native sheet is hidden for app lock.
+struct CSVMappingSheetPresentation<SheetContent: View>: ViewModifier {
+  @AppLocked private var isAppLocked
+  let isPresented: Binding<Bool>
+  var onDismiss: () -> Void = {}
+  @ViewBuilder var sheetContent: () -> SheetContent
+
+  func body(content: Content) -> some View {
+    let unlockedPresentation = LockedPresentationPolicy.suspend.binding(
+      for: isPresented,
+      isLocked: { isAppLocked },
+      onDismiss: onDismiss)
+    content.sheet(isPresented: unlockedPresentation) {
+      CSVMappingSheetContent(isPresented: isPresented, content: sheetContent)
+    }
+  }
+}
+
+private struct CSVMappingSheetContent<Content: View>: View {
+  @AppLocked private var isAppLocked
+  let isPresented: Binding<Bool>
+  @ViewBuilder var content: () -> Content
+
+  var body: some View {
+    if !isAppLocked && isPresented.wrappedValue {
+      content()
+    } else {
+      Color(nsColor: .windowBackgroundColor)
+        .accessibilityHidden(true)
+    }
+  }
+}
+
+@Observable
+final class CSVColumnMappingEdits {
+  var assignments: [CanonicalColumn?]?
+  var remember: Bool?
+}
+
 /// Sizing for the scrollable mapping table.
 enum ColumnMappingPreviewLayout {
   nonisolated static let cellHorizontalPadding: CGFloat = 8
@@ -244,6 +283,7 @@ private struct ColumnMappingPickerCell: View {
 /// allowing users to assign each CSV column to a canonical field or skip it.
 /// Auto-detected mappings are pre-selected.
 struct ColumnMappingSheet: View {
+  @AppLocked private var isAppLocked
   struct BulkEntryOptions {
     let isRemembered: Bool
     let canRemember: Bool
@@ -264,9 +304,13 @@ struct ColumnMappingSheet: View {
   let onConfirm: (CSVColumnMapping, Bool) -> Void
   let onCancel: () -> Void
 
-  @State private var columnAssignments: [CanonicalColumn?]
+  private let initialAssignments: [CanonicalColumn?]
+  private let externalEdits: CSVColumnMappingEdits?
+  @State private var localEdits = CSVColumnMappingEdits()
   @State private var pickerCellWidths: [Int: CGFloat] = [:]
-  @State private var rememberMapping: Bool
+  private var edits: CSVColumnMappingEdits { externalEdits ?? localEdits }
+  private var columnAssignments: [CanonicalColumn?] { edits.assignments ?? initialAssignments }
+  private var rememberMapping: Bool { edits.remember ?? bulkEntryOptions?.isRemembered ?? false }
 
   init(
     rawHeaders: [String],
@@ -277,6 +321,7 @@ struct ColumnMappingSheet: View {
     parentSize: CGSize,
     showsAlternatingRowBackgrounds: Bool = false,
     bulkEntryOptions: BulkEntryOptions? = nil,
+    edits: CSVColumnMappingEdits? = nil,
     confirmTitle: String = String(localized: "Confirm", table: "Import"),
     onConfirm: @escaping (CSVColumnMapping, Bool) -> Void,
     onCancel: @escaping () -> Void
@@ -291,6 +336,7 @@ struct ColumnMappingSheet: View {
     self.parentSize = parentSize
     self.showsAlternatingRowBackgrounds = showsAlternatingRowBackgrounds
     self.bulkEntryOptions = bulkEntryOptions
+    self.externalEdits = edits
     self.confirmTitle = confirmTitle
     self.onConfirm = onConfirm
     self.onCancel = onCancel
@@ -301,8 +347,7 @@ struct ColumnMappingSheet: View {
     where rawHeaders.indices.contains(index) && index != platformFilterColumn {
       assignments[index] = column
     }
-    _columnAssignments = State(initialValue: assignments)
-    _rememberMapping = State(initialValue: bulkEntryOptions?.isRemembered ?? false)
+    initialAssignments = assignments
   }
 
   // MARK: - Computed
@@ -399,7 +444,7 @@ struct ColumnMappingSheet: View {
       HStack {
         Spacer()
         Button(String(localized: "Cancel", table: "Import")) {
-          onCancel()
+          if !isAppLocked { onCancel() }
         }
         .keyboardShortcut(.cancelAction)
         Button(confirmTitle) {
@@ -428,7 +473,7 @@ struct ColumnMappingSheet: View {
         )
         .font(.callout)
       }
-      Toggle(isOn: $rememberMapping) {
+      Toggle(isOn: Binding(get: { rememberMapping }, set: { edits.remember = $0 })) {
         Text("Remember this mapping for future imports", tableName: "Import")
       }
       .toggleStyle(.checkbox)
@@ -587,7 +632,14 @@ struct ColumnMappingSheet: View {
     } else {
       let isDuplicate = columnAssignments[index].map { duplicates.contains($0) } ?? false
       ColumnMappingPickerCell(
-        schema: schema, selection: $columnAssignments[index], isDuplicate: isDuplicate,
+        schema: schema,
+        selection: Binding(
+          get: { columnAssignments[index] },
+          set: { selection in
+            var assignments = columnAssignments
+            assignments[index] = selection
+            edits.assignments = assignments
+          }), isDuplicate: isDuplicate,
         accessibilityLabel: accessibilityLabels[index])
     }
   }
@@ -632,6 +684,7 @@ struct ColumnMappingSheet: View {
   // MARK: - Actions
 
   private func confirmMapping() {
+    guard !isAppLocked else { return }
     var columnMap: [CanonicalColumn: Int] = [:]
     for (index, assignment) in columnAssignments.enumerated() {
       if let column = assignment {

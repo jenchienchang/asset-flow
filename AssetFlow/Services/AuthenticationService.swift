@@ -236,7 +236,37 @@ class AuthenticationService {
   }
 
   /// Whether the app is currently locked. Not persisted — determined at launch.
-  var isLocked: Bool = false
+  var isLocked: Bool = false {
+    didSet {
+      guard !isLocked else { return }
+      let waiters = csvAccessWaiters
+      csvAccessWaiters.removeAll()
+      for waiter in waiters.values { waiter.resume() }
+    }
+  }
+
+  @ObservationIgnored private var csvAccessWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
+
+  func waitForCSVAccess() async throws {
+    while isLocked {
+      try Task.checkCancellation()
+      let id = UUID()
+      await withTaskCancellationHandler {
+        await withCheckedContinuation { continuation in
+          if isLocked && !Task.isCancelled {
+            csvAccessWaiters[id] = continuation
+          } else {
+            continuation.resume()
+          }
+        }
+      } onCancel: {
+        Task { @MainActor in
+          self.csvAccessWaiters.removeValue(forKey: id)?.resume()
+        }
+      }
+    }
+    try Task.checkCancellation()
+  }
 
   /// Whether the app is currently the active (frontmost) application.
   /// Maintained by the app's notification handlers.

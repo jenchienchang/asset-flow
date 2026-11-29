@@ -178,6 +178,28 @@ struct BulkEntryRowTests {
 // swiftlint:disable:next type_body_length
 struct BulkEntryViewModelTests {
 
+  @Test("A pending zero-value save cannot create a snapshot while locked")
+  func lockedPendingSavePreservesDraft() throws {
+    let container = TestDataManager.createInMemoryContainer()
+    let context = container.mainContext
+    let authentication = AuthenticationService.createForTesting()
+    createSnapshotWithAssets(
+      context: context, date: makeDate(2026, 3, 1),
+      assets: [TestAssetData(name: "Fund", platform: "Broker", currency: "USD", value: 100)])
+    let draft = BulkEntryViewModel(
+      modelContext: context, date: makeDate(2026, 3, 2), authentication: authentication)
+    try #require(draft.toolbarStats.pendingCount == 1)
+
+    authentication.isLocked = true
+    #expect(throws: CancellationError.self) { _ = try draft.saveSnapshot() }
+    #expect(try context.fetchCount(FetchDescriptor<Snapshot>()) == 1)
+    #expect(draft.toolbarStats.pendingCount == 1)
+
+    authentication.isLocked = false
+    let snapshot = try draft.saveSnapshot()
+    #expect(snapshot.assetValues?.first?.marketValue == 0)
+  }
+
   @Test("Query invalidation marks bulk entry source data stale")
   func queryInvalidationMarksSourceDataStale() throws {
     let container = TestDataManager.createInMemoryContainer()

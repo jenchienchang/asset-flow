@@ -110,6 +110,56 @@ struct ColumnMappingPreviewLayoutTests {
     #expect(wide <= 1168)
   }
 
+  @Test(
+    "macOS dismisses the CSV sheet on lock and reopens it on unlock",
+    .enabled(if: NativeLockPresentationChecks.isEnabled))
+  func nativeCSVSheetResumesOnUnlock() throws {
+    let state = PlatformSheetState()
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
+      styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = NSHostingView(rootView: LockablePlatformSheet(state: state))
+    window.makeKeyAndOrderFront(nil)
+    defer { window.close() }
+    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+    try #require(window.sheets.count == 1)
+
+    state.isLocked = true
+    RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+
+    #expect(window.sheets.isEmpty)
+
+    state.isLocked = false
+    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+    #expect(window.sheets.count == 1)
+  }
+
+  @MainActor
+  @Observable
+  final class PlatformSheetState {
+    var isLocked = false
+    var showsSheet = true
+  }
+
+  private struct LockablePlatformSheet: View {
+    @Bindable var state: PlatformSheetState
+
+    var body: some View {
+      Color.clear
+        .modifier(
+          CSVMappingSheetPresentation(isPresented: $state.showsSheet) {
+            ColumnMappingSheet(
+              rawHeaders: ["Price", "Symbol"], schema: .assetWithoutPlatform,
+              sampleRows: [["125", "Dummy asset"]], preparedColumnWidths: [140, 140],
+              initialMapping: [:], parentSize: CGSize(width: 800, height: 600),
+              onConfirm: { _, _ in }, onCancel: {})
+          }
+        )
+        .environment(\.isAppLocked, state.isLocked)
+    }
+  }
+
   @Test("Presented sheet opens at its final width")
   func presentedSheetWidthDoesNotJumpOnOpen() throws {
     let sizes = try sheetSizesWhileOpening(columnWidths: [500, 500, 500])
