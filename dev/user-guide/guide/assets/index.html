@@ -899,6 +899,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#portfolio-share" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Portfolio Share
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1576,6 +1587,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#portfolio-share" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Portfolio Share
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1727,12 +1749,15 @@
 <p>The value history section shows how the asset's value has changed over time.</p>
 <ul>
 <li><strong>Time range selector</strong> — choose from <strong>All</strong>, <strong>1Y</strong>, <strong>3M</strong>, or <strong>1M</strong> to zoom in on a specific period.</li>
-<li><strong>Line chart</strong> — a visual plot of the asset's value over time. Hover over any point to see a tooltip with the exact date and value.</li>
-<li><strong>Show Converted Value</strong> toggle — appears when the asset currency differs from your display currency. Converted mode plots only values with usable rates; switch back to see the complete recorded history in the asset's currency.</li>
+<li><strong>Line chart</strong> — starts at the asset's first saved balance, including a saved zero. If a later snapshot omits the asset, the chart plots zero and identifies it in the tooltip. Dates without a snapshot have no point.</li>
+<li><strong>Show Converted Value</strong> toggle — appears when the asset currency differs from your display currency. Recorded values need usable rates to appear in converted mode. Omitted assets still plot as zero.</li>
 <li><strong>Missing exchange rates</strong> — when some converted points are available, missing-rate dates have dashed markers and split the line. A warning shows the number of affected dates and opens their list. If no values can be converted in the selected period, an unavailable message replaces the chart.</li>
 <li><strong>Value history table</strong> — lists every recorded value with Date and Market Value, plus Converted Value when the currencies differ. An unavailable conversion appears as an em dash. Double-click or right-click a row to edit the value for that snapshot.</li>
 </ul>
 <p><img alt="Asset detail" src="../../../assets/images/asset-detail.png" /></p>
+<h3 id="portfolio-share">Portfolio Share<a class="headerlink" href="#portfolio-share" title="Permanent link">&para;</a></h3>
+<p>This chart shows how much of the entire portfolio the asset represents from its first saved balance onward. Use its time range selector to zoom in and hover over a point to see its date and percentage.</p>
+<p>If a snapshot omits the asset, the chart plots 0% when the converted portfolio total is available and positive. The tooltip identifies the zero as an omitted balance. Unavailable shares break the line and have dashed markers when there are points to plot. If no shares in the selected period can be calculated, the chart lists the affected snapshot dates.</p>
 <h2 id="deleting-assets">Deleting Assets<a class="headerlink" href="#deleting-assets" title="Permanent link">&para;</a></h2>
 <p>Assets can only be deleted when they have <strong>no values in any snapshot</strong>. If the asset still has recorded values, the delete button will be disabled with an explanation.</p>
 <p>To fully remove an asset:</p>
@@ -1773,7 +1798,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="November 23, 2026 16:21:41 UTC">November 23, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="November 26, 2026 17:01:38 UTC">November 26, 2026</span>
   </span>
 
     
