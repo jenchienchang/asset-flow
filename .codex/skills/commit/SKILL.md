@@ -5,7 +5,7 @@ description: Use when the user asks Codex to prepare a commit from staged change
 
 # Commit Staged Changes
 
-Commit only the changes that are already staged, and only after the user approves the exact proposed commit message.
+Start with the staged changes and commit only after the user approves the exact proposed commit message.
 
 ## Workflow
 
@@ -31,14 +31,16 @@ Commit only the changes that are already staged, and only after the user approve
    - Prefer bullet points when they make multiple meaningful changes easier to scan. Bullets are optional; use prose when it reads better.
    - Do not describe the iterative workflow of implementation, review, or revision.
 
-1. Show the complete proposed commit message, including the subject and entire body, to the user in a code block. Stop and wait for explicit approval of that exact message. The initial request to commit authorizes preparation only; it does not authorize running `git commit`.
+1. Show the complete proposed commit message, including the subject and entire body, to the user in a code block. Ask for explicit approval of the exact message and, in the same request, approval to stage acceptable hook edits and retry once with that message if hooks modify files. The initial request to commit authorizes preparation only. Wait for approval of the message before committing, and use the retry workflow only with approval for staging and retrying.
 
-1. After approval, run `git commit` with exactly the approved message so the repository's pre-commit hooks can review the commit. Do not stage or unstage files, and do not include changes that were not already staged. Never use `--no-verify` (or any equivalent option) to bypass the hooks.
+1. Before the first attempt, record `git status --short` and `git diff` to identify pre-existing unstaged edits. Run `git commit` with exactly the approved message. Keep hooks enabled for every attempt.
 
-1. Treat the pre-commit result as authoritative:
+1. Review the commit result.
 
-   - If all hooks pass and the commit succeeds, report the resulting commit hash and subject.
-   - If a hook fails or prevents the commit, stop. Report the hook result and any relevant status or diff, and wait for the user to address it. Do not bypass the hook, retry with verification disabled, or continue as if the commit succeeded. If hooks modified files, mention that those changes may need review and staging by the user.
+   - If the commit succeeds, report the resulting commit hash and subject.
+   - If pre-commit reports that hooks modified files, compare the status and diff with the recorded baseline. Confirm that the hook edits stay within the intended commit scope, preserve its intent, and can be staged separately from any pre-existing unstaged edits. Check the hook output for other failures that require developer attention.
+   - If the edits are acceptable and the developer approved the retry workflow, stage only the reviewed hook edits. Verify the staged diff, then retry once with the exact approved message. If the message needs to change, show the revised message and wait for approval before retrying.
+   - If any edit is unacceptable or uncertain, stop before staging and ask the developer to review the relevant diff and hook output. If approval for the retry workflow is missing, request it before staging. If the failure has no hook edits, another failure requires attention, or the retry fails, report the result and ask the developer to review.
 
 ## Message Shape
 

@@ -46,7 +46,7 @@ Do not modify `CHANGELOG.md`; Release Please generates and maintains it.
 
 Source of truth: `Documentation/SPEC.md`. Design docs in `Documentation/`: Architecture, DataModel, DevelopmentGuide, CodeStyle, TestingStrategy, UserInterfaceDesign, BusinessLogic, SecurityAndPrivacy, APIDesign.
 
-Before completing any task, review and update affected docs. Key mappings:
+Before completing any task, review related documentation. Update only the documents that need a correction or addition to stay accurate or usable. Keep each rule in its owning file and link to it where readers need the reference. Key mappings:
 
 | Change Type              | Update                                                        |
 | ------------------------ | ------------------------------------------------------------- |
@@ -75,7 +75,7 @@ Before completing any task, review and update affected docs. Key mappings:
 
 - **Financial data**: Always `Decimal` for monetary values (never Float/Double). See `AssetFlow/AGENTS.md` for `formattedPercentage()` details.
 - **Localization**: String Catalogs (`.xcstrings`), English + Traditional Chinese (`zh-Hant`). See `AssetFlow/AGENTS.md` for patterns.
-- **Commits**: [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) — `type(scope): description`. Types: `feat`, `fix`, `refactor`, `ci`, `build`, `chore`, `docs`, `style`, `test`, `perf`, `revert`. Scope optional but encouraged (e.g., `feat(dashboard):`). Breaking changes: append `!` (e.g., `feat!:`) or add `BREAKING CHANGE:` footer. Every commit message must include a body, and every body line must be 72 characters or fewer.
+- **Commits**: [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) — `type(scope): description`. Types: `feat`, `fix`, `refactor`, `ci`, `build`, `chore`, `docs`, `style`, `test`, `perf`, `revert`. Scope optional but encouraged (e.g., `feat(dashboard):`). Use `chore` for changes to internal developer tooling, including agent skills and commands. For example, use `chore(commit)` when adding a workflow to the commit skill. Breaking changes: append `!` (e.g., `feat!:`) or add `BREAKING CHANGE:` footer. Every commit message must include a body, and every body line must be 72 characters or fewer.
 - **Git state and history**: Do not run any Git operation that changes the working tree, index, refs, or history without the user's explicit approval for that operation. This includes staging or unstaging, restoring files, cleaning files, commits and amendments, resets, reverts, merges, rebases, cherry-picks, branch or tag changes, pulls, and pushes. Read-only commands such as `git status`, `git diff`, `git log`, and `git show` are allowed.
 - **Commit approval workflow**: When the user invokes the `commit` skill or directly asks for a commit, inspect the staged changes and show the full proposed commit message before running `git commit`. Treat the initial request as authorization to prepare only; wait for explicit approval of that exact message before creating the commit. If the message changes, show the revised message and wait for approval again.
 - **Testing**: App tests use Swift Testing (`import Testing`), NOT XCTest; use the `/test` skill (see `AssetFlowTests/AGENTS.md`). Python script tests use pytest in `scripts/tests/`; run `uv run pytest` with the repo-local uv venv. TDD: red-green-refactor — RED phase must produce assertion failures, not compilation errors.

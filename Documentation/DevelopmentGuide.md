@@ -166,7 +166,7 @@ docs(development): clarify contributor setup
 Explain the app and repository tooling paths for new contributors.
 ```
 
-Human contributors may create branches, pull changes, commit, and publish after reviewing their effect. For coding agents, the initial request to commit authorizes preparation only. The [commit skill](../.codex/skills/commit/SKILL.md) inspects already staged changes, shows the complete proposed message, and waits for explicit approval of that exact message before committing. Agent staging, branch changes, pulls, and pushes each require their own explicit authorization under [`AGENTS.md`](../AGENTS.md). The [pull-request skill](../.codex/skills/pull-request/SKILL.md) writes `PR_DESCRIPTION.md` from the current branch diff against the chosen target branch; it does not create a hosted pull request.
+Human contributors may create branches, pull changes, commit, and publish after reviewing their effect. For coding agents, the initial request to commit authorizes preparation only. The [commit skill](../.codex/skills/commit/SKILL.md) inspects already staged changes, shows the complete proposed message, and waits for explicit approval of that exact message before committing. The approval request also covers staging acceptable pre-commit hook edits and retrying once if hooks modify files. If the agent cannot accept the edits, it asks the developer to review them. Agent staging, branch changes, pulls, and pushes each require their own explicit authorization under [`AGENTS.md`](../AGENTS.md). The [pull-request skill](../.codex/skills/pull-request/SKILL.md) writes `PR_DESCRIPTION.md` from the current branch diff against the chosen target branch; it does not create a hosted pull request.
 
 ## Maintainer Release Procedures
 
