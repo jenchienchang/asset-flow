@@ -19,7 +19,7 @@ import Foundation
 import SwiftData
 
 enum CurrentSchema {
-  static var schema: Schema { Schema(versionedSchema: SchemaV4.self) }
+  static var schema: Schema { Schema(versionedSchema: SchemaV5.self) }
 }
 
 enum SchemaV1: VersionedSchema {
@@ -67,9 +67,19 @@ enum SchemaV4: VersionedSchema {
   }
 }
 
+enum SchemaV5: VersionedSchema {
+  static let versionIdentifier = Schema.Version(5, 0, 0)
+  static var models: [any PersistentModel.Type] {
+    [
+      Category.self, Asset.self, Snapshot.self, SnapshotAssetValue.self,
+      CashFlowOperation.self, ExchangeRate.self, Platform.self,
+    ]
+  }
+}
+
 enum AssetFlowMigrationPlan: SchemaMigrationPlan {
   static var schemas: [any VersionedSchema.Type] {
-    [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self]
+    [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self]
   }
 
   static var stages: [MigrationStage] {
@@ -114,6 +124,7 @@ enum AssetFlowMigrationPlan: SchemaMigrationPlan {
           try context.save()
         }),
       .lightweight(fromVersion: SchemaV3.self, toVersion: SchemaV4.self),
+      .lightweight(fromVersion: SchemaV4.self, toVersion: SchemaV5.self),
     ]
   }
 }

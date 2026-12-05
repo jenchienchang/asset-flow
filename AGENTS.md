@@ -36,7 +36,7 @@ Snapshot (1:Many) → CashFlowOperation
 Snapshot (1:1) → ExchangeRate
 ```
 
-Current models registered in `SchemaV4` (`AssetFlow/Models/SchemaVersioning.swift`). When adding models, assess a new schema version, preserve historical definitions, and update current registration, `AssetFlow/Models/README.md`, and `Documentation/DataModel.md`.
+Current models registered in `SchemaV5` (`AssetFlow/Models/SchemaVersioning.swift`). When adding models, assess a new schema version, preserve historical definitions, and update current registration, `AssetFlow/Models/README.md`, and `Documentation/DataModel.md`.
 
 **Xcode:** When adding files/features, update targets, `AssetFlow/Info.plist`, entitlements, and scheme configs as needed.
 

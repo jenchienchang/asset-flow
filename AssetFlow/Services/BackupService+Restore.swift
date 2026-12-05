@@ -52,7 +52,9 @@ extension BackupService {
   ) -> [UUID: Platform] {
     var result: [UUID: Platform] = [:]
     for record in records {
-      let platform = Platform(id: record.id, name: record.name, displayOrder: record.displayOrder)
+      let platform = Platform(
+        id: record.id, name: record.name, displayOrder: record.displayOrder,
+        assetCSVMappingData: record.assetCSVMappingData)
       modelContext.insert(platform)
       result[record.id] = platform
     }

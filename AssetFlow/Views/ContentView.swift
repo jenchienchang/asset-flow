@@ -92,7 +92,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
 /// post-import navigation to the created snapshot.
 struct ContentView: View {
   @Environment(\.modelContext) private var modelContext
-  @Environment(\.isAppLocked) private var isAppLocked
+  @AppLocked private var isAppLocked
   @Query private var querySnapshots: [Snapshot]
   @Query private var queryPlatforms: [Platform]
   @Query private var queryAssets: [Asset]
@@ -161,6 +161,9 @@ struct ContentView: View {
     .onChange(of: bulkEntryQueryRevision) {
       bulkEntryViewModel?.markSourceDataStale()
     }
+    .onChange(of: isAppLocked) {
+      if isAppLocked { cancelPendingDraftNavigation() }
+    }
     .onDisappear {
       queryReconciliationTask?.cancel()
     }
@@ -200,35 +203,35 @@ struct ContentView: View {
         .accessibilityIdentifier("Go Forward Button")
       }
     }
-    .confirmationDialog(
-      "Discard unsaved changes?",
-      isPresented: $showDiscardConfirmation
-    ) {
-      Button("Discard", role: .destructive) {
-        if selectedSection == .importCSV {
-          importViewModel?.reset()
-        } else if selectedSection == .bulkEntry {
-          bulkEntryViewModel = nil
+    .modifier(
+      LockAwarePrompt(
+        title: Text("Discard unsaved changes?"),
+        isPresented: $showDiscardConfirmation,
+        style: .confirmationDialog
+      ) {
+        Button("Discard", role: .destructive) {
+          guard !isAppLocked else { return }
+          if selectedSection == .importCSV {
+            importViewModel?.reset()
+          } else if selectedSection == .bulkEntry {
+            bulkEntryViewModel = nil
+          }
+          if pendingIsGoBack {
+            performGoBack()
+          } else if let pending = pendingSection {
+            pushHistory(pending)
+          }
+          cancelPendingDraftNavigation()
         }
-        if pendingIsGoBack {
-          performGoBack()
-        } else if let pending = pendingSection {
-          pushHistory(pending)
+        Button("Cancel", role: .cancel, action: cancelPendingDraftNavigation)
+      } message: {
+        if selectedSection == .bulkEntry {
+          Text("The entered values have not been saved yet.")
+        } else {
+          Text("The selected file has not been imported yet.")
         }
-        pendingSection = nil
-        pendingIsGoBack = false
       }
-      Button("Cancel", role: .cancel) {
-        pendingSection = nil
-        pendingIsGoBack = false
-      }
-    } message: {
-      if selectedSection == .bulkEntry {
-        Text("The entered values have not been saved yet.")
-      } else {
-        Text("The selected file has not been imported yet.")
-      }
-    }
+    )
     .sheet(isPresented: $showBulkEntrySheet) {
       NewSnapshotSheet(
         viewModel: SnapshotListViewModel(modelContext: modelContext),
@@ -404,7 +407,7 @@ struct ContentView: View {
     Binding(
       get: { selectedSection },
       set: { newSection in
-        guard let newSection, newSection != selectedSection else { return }
+        guard !isAppLocked, let newSection, newSection != selectedSection else { return }
         if selectedSection == .categories, categoryEditingSession.editor?.hasUnsavedChanges == true
         {
           categoryEditingSession.requestNavigation {
@@ -568,7 +571,8 @@ struct ContentView: View {
           if let platform = queryPlatforms.first(where: { $0.id == selectedPlatform }) {
             PlatformDetailView(
               platform: platform,
-              modelContext: modelContext
+              modelContext: modelContext,
+              contentPaneSize: geometry.size
             )
             .id(ObjectIdentifier(platform))
             .frame(maxWidth: .infinity)
@@ -630,6 +634,7 @@ struct ContentView: View {
 
   /// Navigates to the import section, checking for unsaved changes if already there.
   private func navigateToImport() {
+    guard !isAppLocked else { return }
     // If already on import with unsaved changes, offer to discard and restart
     if selectedSection == .importCSV,
       importViewModel?.hasUnsavedChanges == true
@@ -693,8 +698,14 @@ struct ContentView: View {
   private var canGoBack: Bool { historyIndex > 0 }
   private var canGoForward: Bool { historyIndex < sectionHistory.count - 1 }
 
+  private func cancelPendingDraftNavigation() {
+    showDiscardConfirmation = false
+    pendingSection = nil
+    pendingIsGoBack = false
+  }
+
   private func goBack() {
-    guard canGoBack else { return }
+    guard !isAppLocked, canGoBack else { return }
     if selectedSection == .categories, categoryEditingSession.editor?.hasUnsavedChanges == true {
       categoryEditingSession.requestNavigation {
         performGoBack()

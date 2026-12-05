@@ -379,7 +379,7 @@ struct BackupServiceTests {
       settingsService: tc.settingsService)
 
     let manifest = try await BackupService.validateBackup(at: zipURL)
-    #expect(manifest.formatVersion == 5)
+    #expect(manifest.formatVersion == BackupFormatVersion.current.rawValue)
     #expect(manifest.appVersion == Constants.AppInfo.version)
     // Verify ISO 8601 timestamp is parseable
     let formatter = ISO8601DateFormatter()
@@ -467,7 +467,7 @@ struct BackupServiceTests {
 
     // Should be valid
     let manifest = try await BackupService.validateBackup(at: zipURL)
-    #expect(manifest.formatVersion == 5)
+    #expect(manifest.formatVersion == BackupFormatVersion.current.rawValue)
 
     // Categories CSV should have only header
     let catContent = try extractFileContent(
@@ -559,7 +559,7 @@ struct BackupServiceTests {
       settingsService: tc.settingsService)
 
     let manifest = try await BackupService.validateBackup(at: zipURL)
-    #expect(manifest.formatVersion == 5)
+    #expect(manifest.formatVersion == BackupFormatVersion.current.rawValue)
   }
 
   @Test("Validate accepts backup with one enclosing folder")
@@ -711,7 +711,7 @@ struct BackupServiceTests {
 
     // Should not throw
     let manifest = try await BackupService.validateBackup(at: zipURL)
-    #expect(manifest.formatVersion == 5)
+    #expect(manifest.formatVersion == BackupFormatVersion.current.rawValue)
   }
 
   @Test("Validate rejects orphan snapshotID in snapshot_asset_values")

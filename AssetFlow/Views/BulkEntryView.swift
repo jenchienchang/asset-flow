@@ -39,29 +39,12 @@ struct BulkEntryCSVLoadingTracker {
   }
 
   func isActive(for target: CSVImportTarget) -> Bool {
-    activeTarget == target
-  }
-}
-
-/// Keeps the import target until completion, after SwiftUI dismisses the file picker.
-struct BulkEntryCSVFileImportPresentation {
-  private(set) var target: CSVImportTarget?
-  var isPresented = false
-
-  mutating func request(_ target: CSVImportTarget) {
-    self.target = target
-    isPresented = true
-  }
-
-  mutating func cancel() {
-    target = nil
-    isPresented = false
-  }
-
-  mutating func complete() -> CSVImportTarget? {
-    let completedTarget = target
-    cancel()
-    return completedTarget
+    if case .asset(let activePlatform, _) = activeTarget,
+      case .asset(let platform, _) = target
+    {
+      return activePlatform == platform
+    }
+    return activeTarget == target
   }
 }
 
@@ -71,13 +54,16 @@ struct BulkEntryCSVFileImportPresentation {
 /// allowing the user to enter new values for each asset. Supports per-platform
 /// CSV import, inline asset creation, and keyboard navigation between rows.
 struct BulkEntryView: View {
+  @AppLocked private var isAppLocked
   @State private var viewModel: BulkEntryViewModel
   let onReload: () -> Void
   let onSave: (Snapshot) -> Void
 
   @State private var showZeroPendingConfirmation = false
   @State private var zeroPendingCount = 0
-  @State private var csvFileImport = BulkEntryCSVFileImportPresentation()
+  @State private var assetMappingEdits = CSVColumnMappingEdits()
+  @State private var cashFlowMappingEdits = CSVColumnMappingEdits()
+  @State private var csvFileImport = CSVFileImportPresentation<CSVImportTarget>()
   @State private var showError = false
   @State private var errorMessage = ""
   @State private var showImportResult = false
@@ -108,7 +94,7 @@ struct BulkEntryView: View {
     Binding(
       get: { csvFileImport.target },
       set: { target in
-        if let target {
+        if let target, !isAppLocked {
           csvFileImport.request(target)
         } else {
           csvFileImport.cancel()
@@ -141,6 +127,7 @@ struct BulkEntryView: View {
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .disabled(isAppLocked)
       .onAppear {
         cachedCategoryNames = sortedCategoryNames(from: queryCategories)
         #if DEBUG
@@ -161,131 +148,151 @@ struct BulkEntryView: View {
         cachedCategoryNames = sortedCategoryNames(from: queryCategories)
         viewModel.markSourceDataStale()
       }
-      .fileImporter(
-        isPresented: $csvFileImport.isPresented,
-        allowedContentTypes: [.commaSeparatedText, .plainText],
-        allowsMultipleSelection: false
-      ) { result in
-        let target = csvFileImport.complete()
-        guard let target else { return }
+      .modifier(
+        CSVFileImporter(
+          presentation: $csvFileImport, allowedContentTypes: [.commaSeparatedText, .plainText]
+        ) { target, result in
+          switch result {
+          case .failure:
+            viewModel.reportImportFailure(
+              String(
+                localized: "Could not open file. Please check the file is a valid CSV.",
+                table: "Import"))
+            showImportResultAlert(for: viewModel.lastImportFeedback)
+            viewModel.lastImportFeedback = nil
 
-        switch result {
-        case .failure(let error):
-          guard !isUserCancellation(error) else { return }
-          viewModel.reportImportFailure(
+          case .success(let urls):
+            guard let url = urls.first else { return }
+            startCSVImportTask(target: target) { @MainActor in
+              switch target {
+              case .asset(let platform, let forceMappingReview):
+                assetMappingEdits = CSVColumnMappingEdits()
+                await viewModel.loadCSVFileForMapping(
+                  from: url, forPlatform: platform, forceMappingReview: forceMappingReview)
+                if !viewModel.showColumnMappingSheet {
+                  showImportResultAlert(for: viewModel.lastImportFeedback)
+                  viewModel.lastImportFeedback = nil
+                }
+
+              case .cashFlow:
+                cashFlowMappingEdits = CSVColumnMappingEdits()
+                await viewModel.loadCashFlowCSVFileForMapping(from: url)
+                if !viewModel.showCashFlowColumnMappingSheet {
+                  showImportResultAlert(for: viewModel.lastImportFeedback)
+                  viewModel.lastImportFeedback = nil
+                }
+              }
+            }
+          }
+        }
+      )
+      .modifier(
+        CSVMappingSheetPresentation(
+          isPresented: $viewModel.showColumnMappingSheet, onDismiss: viewModel.cancelColumnMapping
+        ) {
+          ColumnMappingSheet(
+            rawHeaders: viewModel.pendingRawHeaders,
+            schema: .assetWithoutPlatform,
+            sampleRows: viewModel.pendingSampleRows,
+            preparedColumnWidths: viewModel.pendingPreviewColumnWidths,
+            initialMapping: viewModel.pendingPartialMapping,
+            parentSize: geometry.size,
+            showsAlternatingRowBackgrounds: true,
+            bulkEntryOptions: viewModel.pendingCSVPlatform == .unassigned
+              ? nil
+              : .init(
+                isRemembered: viewModel.pendingRememberMapping,
+                canRemember: viewModel.canRememberPendingMapping,
+                replacesSavedMapping: viewModel.pendingCSVHasSavedMapping,
+                replacesCSVValues: viewModel.pendingCSVReplacesValues),
+            edits: assetMappingEdits,
+            confirmTitle: viewModel.pendingCSVPlatform == .unassigned
+              ? String(localized: "Confirm", table: "Import")
+              : String(localized: "Import", table: "Import"),
+            onConfirm: { mapping, remember in
+              startCSVImportTask(target: .asset(platform: viewModel.pendingCSVPlatform)) {
+                @MainActor in
+                _ = await viewModel.confirmColumnMapping(mapping, remember: remember)
+                showImportResultAlert(for: viewModel.lastImportFeedback)
+                viewModel.lastImportFeedback = nil
+              }
+            },
+            onCancel: viewModel.cancelColumnMapping
+          )
+        }
+      )
+      .modifier(
+        CSVMappingSheetPresentation(
+          isPresented: $viewModel.showCashFlowColumnMappingSheet,
+          onDismiss: viewModel.cancelCashFlowColumnMapping
+        ) {
+          ColumnMappingSheet(
+            rawHeaders: viewModel.pendingCashFlowRawHeaders,
+            schema: .cashFlow,
+            sampleRows: viewModel.pendingCashFlowSampleRows,
+            preparedColumnWidths: viewModel.pendingCashFlowPreviewColumnWidths,
+            initialMapping: viewModel.pendingCashFlowPartialMapping,
+            parentSize: geometry.size,
+            showsAlternatingRowBackgrounds: true,
+            edits: cashFlowMappingEdits,
+            onConfirm: { mapping, _ in
+              startCSVImportTask(target: .cashFlow) { @MainActor in
+                _ = await viewModel.confirmCashFlowColumnMapping(mapping)
+                showImportResultAlert(for: viewModel.lastImportFeedback)
+                viewModel.lastImportFeedback = nil
+              }
+            },
+            onCancel: viewModel.cancelCashFlowColumnMapping
+          )
+        }
+      )
+      .modifier(
+        LockAwarePrompt(
+          title: Text(
             String(
-              localized: "Could not open file. Please check the file is a valid CSV.",
-              table: "Import"))
-          showImportResultAlert(for: viewModel.lastImportFeedback)
-          viewModel.lastImportFeedback = nil
-
-        case .success(let urls):
-          guard let url = urls.first else { return }
-          startCSVImportTask(target: target) { @MainActor in
-            switch target {
-            case .asset(let platform):
-              await viewModel.loadCSVFileForMapping(from: url, forPlatform: platform)
-              if !viewModel.showColumnMappingSheet {
-                showImportResultAlert(for: viewModel.lastImportFeedback)
-                viewModel.lastImportFeedback = nil
-              }
-
-            case .cashFlow:
-              await viewModel.loadCashFlowCSVFileForMapping(from: url)
-              if !viewModel.showCashFlowColumnMappingSheet {
-                showImportResultAlert(for: viewModel.lastImportFeedback)
-                viewModel.lastImportFeedback = nil
-              }
-            }
-          }
+              localized:
+                "\(zeroPendingCount) assets will be saved with a value of 0. Continue?",
+              table: "Snapshot")),
+          isPresented: $showZeroPendingConfirmation
+        ) {
+          Button("Continue") { performSave() }
+          Button("Cancel", role: .cancel) {}
+        } message: {
+          Text(
+            String(
+              localized:
+                "You can update these values later in the snapshot detail view.",
+              table: "Snapshot"))
         }
-      } onCancellation: {
-        csvFileImport.cancel()
-      }
-      .sheet(
-        isPresented: $viewModel.showColumnMappingSheet,
-        onDismiss: {
-          viewModel.pendingSampleRows = []
-          viewModel.pendingPreviewColumnWidths = []
-        }
-      ) {
-        ColumnMappingSheet(
-          rawHeaders: viewModel.pendingRawHeaders,
-          schema: .assetWithoutPlatform,
-          sampleRows: viewModel.pendingSampleRows,
-          preparedColumnWidths: viewModel.pendingPreviewColumnWidths,
-          initialMapping: viewModel.pendingPartialMapping,
-          parentSize: geometry.size,
-          showsAlternatingRowBackgrounds: true,
-          onConfirm: { mapping in
-            startCSVImportTask(target: .asset(platform: viewModel.pendingCSVPlatform)) {
-              @MainActor in
-              _ = await viewModel.confirmColumnMapping(mapping)
-              showImportResultAlert(for: viewModel.lastImportFeedback)
-              viewModel.lastImportFeedback = nil
-            }
-          },
-          onCancel: {
-            viewModel.showColumnMappingSheet = false
+      )
+      .modifier(
+        LockAwarePrompt(
+          title: Text("Unable to Save Snapshot", tableName: "Snapshot"),
+          isPresented: $showError,
+          retainsRequestOnLock: true
+        ) {
+          Button("OK", role: .cancel) {
+            guard !isAppLocked else { return }
+            showError = false
+            errorMessage = ""
           }
-        )
-      }
-      .sheet(
-        isPresented: $viewModel.showCashFlowColumnMappingSheet,
-        onDismiss: {
-          viewModel.pendingCashFlowSampleRows = []
-          viewModel.pendingCashFlowPreviewColumnWidths = []
+        } message: {
+          Text(errorMessage)
         }
-      ) {
-        ColumnMappingSheet(
-          rawHeaders: viewModel.pendingCashFlowRawHeaders,
-          schema: .cashFlow,
-          sampleRows: viewModel.pendingCashFlowSampleRows,
-          preparedColumnWidths: viewModel.pendingCashFlowPreviewColumnWidths,
-          initialMapping: viewModel.pendingCashFlowPartialMapping,
-          parentSize: geometry.size,
-          showsAlternatingRowBackgrounds: true,
-          onConfirm: { mapping in
-            startCSVImportTask(target: .cashFlow) { @MainActor in
-              _ = await viewModel.confirmCashFlowColumnMapping(mapping)
-              showImportResultAlert(for: viewModel.lastImportFeedback)
-              viewModel.lastImportFeedback = nil
-            }
-          },
-          onCancel: {
-            viewModel.showCashFlowColumnMappingSheet = false
+      )
+      .modifier(
+        LockAwarePrompt(
+          title: Text(importResultTitle), isPresented: $showImportResult, retainsRequestOnLock: true
+        ) {
+          Button("OK", role: .cancel) {
+            guard !isAppLocked else { return }
+            showImportResult = false
+            importResultMessage = ""
           }
-        )
-      }
-      .alert(
-        String(
-          localized:
-            "\(zeroPendingCount) assets will be saved with a value of 0. Continue?",
-          table: "Snapshot"),
-        isPresented: $showZeroPendingConfirmation
-      ) {
-        Button("Continue") { performSave() }
-        Button("Cancel", role: .cancel) {}
-      } message: {
-        Text(
-          String(
-            localized:
-              "You can update these values later in the snapshot detail view.",
-            table: "Snapshot"))
-      }
-      .alert(
-        String(localized: "Unable to Save Snapshot", table: "Snapshot"),
-        isPresented: $showError
-      ) {
-        Button("OK") {}
-      } message: {
-        Text(errorMessage)
-      }
-      .alert(importResultTitle, isPresented: $showImportResult) {
-        Button("OK") {}
-      } message: {
-        Text(importResultMessage)
-      }
+        } message: {
+          Text(importResultMessage)
+        }
+      )
       .onDisappear {
         csvImportTask?.cancel()
       }
@@ -319,6 +326,7 @@ struct BulkEntryView: View {
   // MARK: - Save
 
   private func handleSave() {
+    guard !isAppLocked else { return }
     let pending = viewModel.toolbarStats.pendingCount
     if pending > 0 {
       zeroPendingCount = pending
@@ -341,9 +349,12 @@ struct BulkEntryView: View {
   }
 
   private func performSave() {
+    guard !isAppLocked else { return }
     do {
       let snapshot = try viewModel.saveSnapshot()
       onSave(snapshot)
+    } catch is CancellationError {
+      return
     } catch {
       errorMessage = error.localizedDescription
       showError = true
@@ -373,12 +384,6 @@ struct BulkEntryView: View {
     importResultTitle = feedback.title
     importResultMessage = feedback.message
     showImportResult = true
-  }
-
-  private func isUserCancellation(_ error: Error) -> Bool {
-    if error is CancellationError { return true }
-    let nsError = error as NSError
-    return nsError.domain == NSCocoaErrorDomain && nsError.code == NSUserCancelledError
   }
 
 }

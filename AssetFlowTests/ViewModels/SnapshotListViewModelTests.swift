@@ -25,6 +25,26 @@ import Testing
 @MainActor
 struct SnapshotListViewModelTests {
 
+  @Test("Creating an empty snapshot requires an unlocked app")
+  func createSnapshotRejectsLockedApp() throws {
+    let container = TestDataManager.createInMemoryContainer()
+    let context = container.mainContext
+    let authentication = AuthenticationService.createForTesting()
+    let viewModel = SnapshotListViewModel(modelContext: context, authentication: authentication)
+    let date = Calendar.current.startOfDay(for: Date())
+
+    authentication.isLocked = true
+    #expect(throws: CancellationError.self) {
+      try viewModel.createSnapshot(date: date, copyFromLatest: false)
+    }
+    #expect(try context.fetchCount(FetchDescriptor<Snapshot>()) == 0)
+
+    authentication.isLocked = false
+    let snapshot = try viewModel.createSnapshot(date: date, copyFromLatest: false)
+    #expect(snapshot.date == date)
+    #expect(try context.fetchCount(FetchDescriptor<Snapshot>()) == 1)
+  }
+
   // MARK: - Test Helpers
 
   private func makeDate(year: Int, month: Int, day: Int) -> Date {

@@ -41,7 +41,7 @@ A backup file contains everything in your portfolio:
 
 ## Minimums in backups
 
-Backup format v5 preserves platform identity and ordering, including empty hidden platforms, as well as category minimum amounts and currencies at full precision. Versions 1–4 remain restorable; versions 1–3 have no minimum goals. Older app versions cannot restore v5. Invalid archives are rejected before replacing your data; structurally valid goals may still be financially infeasible.
+Backup format v6 preserves saved asset CSV mappings, platform identity and ordering, and category minimums at full precision. Versions 1–5 remain restorable. Versions 1–5 restore without saved mappings, and versions 1–3 also restore without minimum goals. Invalid archives are rejected before replacing your data; structurally valid goals may still be financially infeasible.
 
 ## See also
 

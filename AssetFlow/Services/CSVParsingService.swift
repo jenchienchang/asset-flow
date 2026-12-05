@@ -42,12 +42,14 @@ enum CSVImportPreparationService {
 
   nonisolated static func prepare(
     data: Data,
-    schema: CSVColumnSchema
+    schema: CSVColumnSchema,
+    bulkAssetOptions: BulkAssetCSVImportOptions? = nil
   ) async throws -> CSVImportPreparation {
     try Task.checkCancellation()
     let document: CSVDocument
     do {
-      document = try await CSVRecordReader.readCancellable(data)
+      document = try await CSVRecordReader.readCancellable(
+        data, preservingRawHeaders: schema.usesPlatformColumnForFiltering)
     } catch is CancellationError {
       throw CancellationError()
     } catch {
@@ -56,29 +58,62 @@ enum CSVImportPreparationService {
     }
     let headers = document.headers
 
+    if schema.usesPlatformColumnForFiltering,
+      case .failure(let error) = CSVParsingService.bulkAssetPlatformColumn(in: headers)
+    {
+      let result = CSVParseResult<AssetCSVRow>(rows: [], errors: [error], warnings: [])
+      return .parsedAsset(data: data, result: result)
+    }
+
     guard !headers.isEmpty else {
-      let preparation = try await parsedPreparation(
-        data: data, schema: schema, mapping: nil)
-      try Task.checkCancellation()
-      return preparation
+      return try await prepare(data: data, schema: schema, mapping: nil)
     }
 
+    let draft = bulkAssetOptions?.draft.rememberedMapping
+    let saved = bulkAssetOptions?.savedMapping
+    let normalizedHeaders = CSVColumnMapping.normalizedHeaders(headers)
+    let isUnchecked = bulkAssetOptions?.draft.hasUncheckedLayout(normalizedHeaders) ?? false
+    let forceReview = bulkAssetOptions?.forceMappingReview ?? false
+    let matchingSaved = isUnchecked ? nil : saved?.remapped(to: headers)
+    if let matchingSaved, draft == nil, !forceReview {
+      let result = try await CSVParsingService.parseAssetCSVAsync(
+        document: document, mapping: matchingSaved, importPlatform: nil)
+      try Task.checkCancellation()
+      return .parsedAsset(data: data, result: result, usedSavedMapping: true)
+    }
+
+    let requiresReview =
+      bulkAssetOptions != nil
+      && (draft != nil || saved != nil || forceReview || isUnchecked
+        || !CSVColumnMapping.hasUniqueNonblankHeaders(normalizedHeaders))
+    let partialMapping: [CanonicalColumn: Int]
     switch CSVParsingService.autoDetectMapping(headers: headers, schema: schema) {
-    case .matched:
-      let preparation = try await parsedPreparation(
-        data: data, schema: schema, mapping: nil)
-      try Task.checkCancellation()
-      return preparation
+    case .matched(let mapping):
+      guard requiresReview else {
+        return try await prepare(data: data, schema: schema, mapping: nil)
+      }
+      partialMapping = mapping.columnMap
 
-    case .needsUserMapping(let rawHeaders, let partialMap):
-      try Task.checkCancellation()
-      return .needsMapping(
-        data: data,
-        schema: schema,
-        rawHeaders: rawHeaders,
-        sampleRows: document.records.map(\.fields),
-        partialMapping: partialMap)
+    case .needsUserMapping(_, let partialMap):
+      partialMapping = partialMap
     }
+    try Task.checkCancellation()
+    let previewMapping: [CanonicalColumn: Int]
+    if bulkAssetOptions != nil {
+      let frequencies = Dictionary(grouping: normalizedHeaders, by: { $0 })
+      previewMapping =
+        draft?.remapped(to: headers)?.columnMap
+        ?? (draft == nil ? matchingSaved?.columnMap : nil)
+        ?? partialMapping.filter { frequencies[normalizedHeaders[$0.value]]?.count == 1 }
+    } else {
+      previewMapping = partialMapping
+    }
+    return .needsMapping(
+      data: data,
+      schema: schema,
+      rawHeaders: headers,
+      sampleRows: document.records.map(\.fields),
+      partialMapping: previewMapping)
   }
 
   nonisolated static func prepare(
@@ -86,8 +121,15 @@ enum CSVImportPreparationService {
     mapping: CSVColumnMapping
   ) async throws -> CSVImportPreparation {
     try Task.checkCancellation()
-    let preparation = try await parsedPreparation(
-      data: data, schema: mapping.schema, mapping: mapping)
+    return try await prepare(data: data, schema: mapping.schema, mapping: mapping)
+  }
+
+  private nonisolated static func prepare(
+    data: Data,
+    schema: CSVColumnSchema,
+    mapping: CSVColumnMapping?
+  ) async throws -> CSVImportPreparation {
+    let preparation = try await parsedPreparation(data: data, schema: schema, mapping: mapping)
     try Task.checkCancellation()
     return preparation
   }
@@ -308,9 +350,7 @@ extension CSVParsingService {
   private nonisolated static func validateAssetHeaders(
     _ headers: [String]
   ) -> Result<AssetCSVHeaders, CSVHeaderValidationError> {
-    let normalized = headers.map {
-      $0.trimmingCharacters(in: .whitespaces).lowercased()
-    }
+    let normalized = CSVColumnMapping.normalizedHeaders(headers)
 
     var errors: [CSVError] = []
     let nameIndex = normalized.firstIndex(of: "asset name")
@@ -341,7 +381,7 @@ extension CSVParsingService {
       AssetCSVHeaders(
         nameIndex: nameIndex,
         valueIndex: valueIndex,
-        platformIndex: normalized.firstIndex(of: "platform"),
+        platformIndex: canonicalPlatformColumns(inNormalizedHeaders: normalized).first,
         currencyIndex: normalized.firstIndex(of: "currency"),
         warnings: unrecognizedColumnWarnings(
           headers: headers, normalized: normalized,

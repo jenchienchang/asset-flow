@@ -1,6 +1,136 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Blank or duplicate headers allow a one-time import only." : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "標題空白或重複時，只能匯入一次。"
+          }
+        }
+      }
+    },
+    "Column %lld: %@" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第 %1$lld 欄：%2$@"
+          }
+        }
+      }
+    },
+    "Keep only one Platform column in the CSV, then try again." : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請在 CSV 中只保留一個 Platform 欄位，然後再試一次。"
+          }
+        }
+      }
+    },
+    "Used to filter rows" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用於篩選資料列"
+          }
+        }
+      }
+    },
+    "Platform column, used to filter rows" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Platform 欄位，用於篩選資料列"
+          }
+        }
+      }
+    },
+    "The Platform column is used to filter rows. Select a different column for the asset field." : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Platform 欄位用於篩選資料列。請選擇其他欄位對應資產欄位。"
+          }
+        }
+      }
+    },
+    "The Platform column filters out rows for other platforms." : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Platform 欄會篩除屬於其他平台的資料列。"
+          }
+        }
+      }
+    },
+    "Column %lld" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第 %lld 欄"
+          }
+        }
+      }
+    },
+    "Import" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "匯入"
+          }
+        }
+      }
+    },
+    "Import replaces the existing CSV values for this platform in this draft." : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "匯入會取代此草稿中此平台先前從 CSV 匯入的數值。"
+          }
+        }
+      }
+    },
+    "Remember this mapping for future imports" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記住此欄位對應以供日後匯入"
+          }
+        }
+      }
+    },
+    "Use this mapping again in this draft. It replaces the saved mapping after Save Snapshot succeeds." : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此草稿可再次使用這組對應。成功儲存快照後，這組對應會取代先前已儲存的對應。"
+          }
+        }
+      }
+    },
+    "Use this mapping again in this draft. It is saved after Save Snapshot succeeds." : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此草稿可再次使用這組對應。成功儲存快照後，這組對應會一併儲存。"
+          }
+        }
+      }
+    },
     "— Skip —" : {
       "localizations" : {
         "zh-Hant" : {

@@ -24,7 +24,7 @@ Asset categorization with optional target allocation percentage.
 
 ### Platform
 
-Persistent custodian identity with `id: UUID`, display `name`, unique `normalizedName`, and `displayOrder`. `PlatformService` owns normalized resolution and validated renames. `assets` is the inverse of `Asset.platformRecord` with `.deny` deletion. Empty platforms remain stored but hidden; a rename preserves identity and ordering.
+Persistent custodian identity with `id: UUID`, display `name`, unique `normalizedName`, and `displayOrder`. `PlatformService` owns normalized resolution and validated renames. `assets` is the inverse of `Asset.platformRecord` with `.deny` deletion. Empty platforms remain stored but hidden; a rename preserves identity and ordering. Optional `assetCSVMappingData: Data?` stores the validated Bulk Entry mapping for the platform and follows its identity through renames and periods without assets.
 
 ### Asset
 
@@ -148,18 +148,18 @@ var marketValue: Double   // Never do this
 
 ### Schema Registration
 
-All models are registered via `SchemaV4` (versioned schema) in [`SchemaVersioning.swift`](SchemaVersioning.swift):
+All models are registered via `SchemaV5` (versioned schema) in [`SchemaVersioning.swift`](SchemaVersioning.swift):
 
 ```swift
 let schema = CurrentSchema.schema
-// SchemaV4.models includes: Category, Asset, Snapshot,
+// SchemaV5.models includes: Category, Asset, Snapshot,
 // SnapshotAssetValue, CashFlowOperation, ExchangeRate, Platform
 ```
 
 ### When Adding/Modifying Models
 
 1. Update the model file
-1. Register in `SchemaV4.models` ([`SchemaVersioning.swift`](SchemaVersioning.swift)) if new
+1. Register in `SchemaV5.models` ([`SchemaVersioning.swift`](SchemaVersioning.swift)) if new
 1. Update this README
 1. Update [`Documentation/DataModel.md`](../../Documentation/DataModel.md)
 1. Consider migration strategy if changing existing models
@@ -208,4 +208,4 @@ See the comprehensive [`Documentation/DataModel.md`](../../Documentation/DataMod
 
 ## Category Minimum Balances
 
-`minimumBalanceAmount: Decimal?` and `minimumBalanceCurrency: String?` must be jointly present or absent. Amounts are finite and nonnegative; zero is valid. Goals belong to categories and are independent of asset currency. Percentages can coexist with minimums. Effective targets/status are derived from current snapshot data and are not persisted. Use frozen V1/V2 definitions and intermediate V3 for migration; current application models belong to V4.
+`minimumBalanceAmount: Decimal?` and `minimumBalanceCurrency: String?` must be jointly present or absent. Amounts are finite and nonnegative; zero is valid. Goals belong to categories and are independent of asset currency. Percentages can coexist with minimums. Effective targets/status are derived from current snapshot data and are not persisted. Use frozen historical definitions for migrations. Current application models belong to V5.

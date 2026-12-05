@@ -170,15 +170,16 @@ extension BackupService {
         column: "id", issues: &issues)
 
       let name = record.fields[1]
-      let platform = version == .v5 ? "" : record.fields[2]
+      let platform = version.hasPlatformRecords ? "" : record.fields[2]
       let platformID =
-        version == .v5
+        version.hasPlatformRecords
         ? parseOptionalUUID(
           record.fields[2], file: file, record: record, column: "platformID", issues: &issues)
         : nil
       let identity = [
         name.normalizedForIdentity,
-        version == .v5 ? (platformID?.uuidString ?? "") : platform.normalizedForIdentity,
+        version.hasPlatformRecords
+          ? (platformID?.uuidString ?? "") : platform.normalizedForIdentity,
       ]
       if name.normalizedForIdentity.isEmpty {
         issues.append(

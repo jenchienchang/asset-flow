@@ -55,7 +55,7 @@ struct CSVParsingServiceTests {
       try await CSVImportPreparationService.prepare(data: data, schema: .asset)
     }.value
 
-    guard case .parsedAsset(_, let result) = preparation else {
+    guard case .parsedAsset(_, let result, _) = preparation else {
       Issue.record("Expected an automatically parsed asset preparation")
       return
     }

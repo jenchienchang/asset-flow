@@ -25,6 +25,33 @@ import Testing
 @MainActor
 struct PlatformDetailViewModelTests {
 
+  @Test("Platform details save and clear mappings independently of snapshots")
+  func savesAndClearsAssetCSVMapping() throws {
+    let tc = makeTestContext()
+    let platform = try #require(try PlatformService.resolve(name: "Broker", in: tc.context))
+    let viewModel = PlatformDetailViewModel(platform: platform, modelContext: tc.context)
+    let mapping = CSVColumnMapping(
+      schema: .assetWithoutPlatform, columnMap: [.assetName: 1, .marketValue: 0],
+      rawHeaders: ["Total", "Ticker"])
+
+    try viewModel.saveAssetCSVMapping(mapping)
+
+    let saved = try #require(ModelContext(tc.container).fetch(FetchDescriptor<Platform>()).first)
+    #expect(saved.assetCSVMapping?.columnMap == mapping.columnMap)
+    let invalid = CSVColumnMapping(
+      schema: .assetWithoutPlatform, columnMap: [.assetName: 0, .marketValue: 0],
+      rawHeaders: ["Total", "Ticker"])
+    #expect(throws: PlatformError.invalidCSVMapping) {
+      try viewModel.saveAssetCSVMapping(invalid)
+    }
+    #expect(platform.assetCSVMapping?.columnMap == mapping.columnMap)
+
+    try viewModel.saveAssetCSVMapping(nil)
+    let cleared = try ModelContext(tc.container).fetch(FetchDescriptor<Platform>()).first
+    #expect(cleared?.assetCSVMapping == nil)
+    #expect(try tc.context.fetchCount(FetchDescriptor<Snapshot>()) == 0)
+  }
+
   // MARK: - Test Helpers
 
   private func makeDate(year: Int, month: Int, day: Int) -> Date {

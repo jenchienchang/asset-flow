@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Used the saved CSV mapping for this platform.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已使用此平台儲存的 CSV 欄位對應。"
+          }
+        }
+      }
+    },
     "'%@' already exists in this snapshot. Edit its value instead.": {
       "localizations": {
         "zh-Hant": {

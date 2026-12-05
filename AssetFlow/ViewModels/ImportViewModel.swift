@@ -213,13 +213,17 @@ class ImportViewModel {
       || persistenceError != nil
   }
 
+  private let authentication: AuthenticationService
+
   // MARK: - Init
 
   init(
     modelContext: ModelContext,
     settingsService: SettingsService? = nil,
-    fetcher: (any ModelFetching)? = nil
+    fetcher: (any ModelFetching)? = nil,
+    authentication: AuthenticationService = .shared
   ) {
+    self.authentication = authentication
     self.modelContext = modelContext
     self.fetcher = fetcher ?? ModelContextFetcher(modelContext: modelContext)
     let resolvedService = settingsService ?? SettingsService.shared
@@ -262,13 +266,13 @@ class ImportViewModel {
       } else {
         previewWidths = []
       }
-      try Task.checkCancellation()
+      try await authentication.waitForCSVAccess()
       guard importType == expectedImportType else { return }
       apply(preparation, previewWidths: previewWidths)
     } catch is CancellationError {
       return
     } catch {
-      reportFileLoadFailure()
+      await reportFileLoadFailureAfterUnlock()
     }
   }
 
@@ -286,7 +290,7 @@ class ImportViewModel {
     } catch is CancellationError {
       return
     } catch {
-      reportFileLoadFailure()
+      await reportFileLoadFailureAfterUnlock()
     }
   }
 
@@ -299,7 +303,7 @@ class ImportViewModel {
 
   private func apply(_ preparation: CSVImportPreparation, previewWidths: [CGFloat] = []) {
     switch preparation {
-    case .parsedAsset(let data, let result):
+    case .parsedAsset(let data, let result, _):
       selectedFileData = data
       applyAssetCSVResult(result)
       hasUnsavedChanges = true
@@ -318,6 +322,11 @@ class ImportViewModel {
       pendingPartialMapping = partialMapping
       showColumnMappingSheet = true
     }
+  }
+
+  func reportFileLoadFailureAfterUnlock() async {
+    guard (try? await authentication.waitForCSVAccess()) != nil else { return }
+    reportFileLoadFailure()
   }
 
   /// Records a user-visible failure when a dropped or selected file cannot be read.
@@ -514,19 +523,24 @@ class ImportViewModel {
     do {
       let preparation = try await CSVImportPreparationService.prepare(
         data: data, mapping: mapping)
-      try Task.checkCancellation()
+      try await authentication.waitForCSVAccess()
       apply(preparation)
     } catch is CancellationError {
       return
     } catch {
-      reportFileLoadFailure()
+      await reportFileLoadFailureAfterUnlock()
     }
 
+    cancelColumnMapping()
+    hasUnsavedChanges = true
+  }
+
+  func cancelColumnMapping() {
+    showColumnMappingSheet = false
     pendingRawHeaders = []
     pendingSampleRows = []
     pendingPreviewColumnWidths = []
     pendingPartialMapping = [:]
-    hasUnsavedChanges = true
   }
 
   // MARK: - Copy-Forward Computation

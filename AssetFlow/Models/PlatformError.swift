@@ -23,6 +23,7 @@ enum PlatformError: LocalizedError, Equatable {
   case hasAssets
   case emptyName
   case duplicateName(String)
+  case invalidCSVMapping
 
   var errorDescription: String? {
     switch self {
@@ -42,6 +43,9 @@ enum PlatformError: LocalizedError, Equatable {
       return String(
         localized: "A platform named '\(name)' already exists.",
         table: "Platform")
+
+    case .invalidCSVMapping:
+      return String(localized: "The asset CSV mapping is invalid.", table: "Platform")
     }
   }
 }

@@ -79,22 +79,10 @@ extension CSVParsingService {
     mapping: CSVColumnMapping,
     importPlatform: String?
   ) -> CSVParseResult<AssetCSVRow> {
-    guard let nameIndex = mapping.columnMap[.assetName],
-      let valueIndex = mapping.columnMap[.marketValue]
-    else {
-      return CSVParseResult(
-        rows: [],
-        errors: [
-          CSVError(
-            row: 0, column: nil,
-            message: localizedImportMessage("Mapping missing required columns."))
-        ],
-        warnings: [])
-    }
-
     let document: CSVDocument
     do {
-      document = try CSVRecordReader.read(data)
+      document = try CSVRecordReader.read(
+        data, preservingRawHeaders: mapping.schema.usesPlatformColumnForFiltering)
     } catch let error as CSVRecordReaderError {
       return CSVParseResult(
         rows: [], errors: [csvError(from: error)], warnings: [])
@@ -110,18 +98,15 @@ extension CSVParsingService {
     }
 
     guard !document.headers.isEmpty else { return emptyFileResult() }
-    guard !document.records.isEmpty else { return noDataRowsResult(warnings: []) }
+    switch mappedAssetHeaders(mapping: mapping, headers: document.headers) {
+    case .failure(let error):
+      return CSVParseResult(rows: [], errors: [error], warnings: [])
 
-    let headers = AssetCSVHeaders(
-      nameIndex: nameIndex,
-      valueIndex: valueIndex,
-      platformIndex: mapping.columnMap[.platform],
-      currencyIndex: mapping.columnMap[.currency],
-      warnings: [])
-
-    return parseAssetDataRows(
-      records: document.records,
-      headers: headers, importPlatform: importPlatform)
+    case .success(let headers):
+      guard !document.records.isEmpty else { return noDataRowsResult(warnings: []) }
+      return parseAssetDataRows(
+        records: document.records, headers: headers, importPlatform: importPlatform)
+    }
   }
 
   nonisolated static func parseAssetCSVAsync(
@@ -129,22 +114,10 @@ extension CSVParsingService {
     mapping: CSVColumnMapping,
     importPlatform: String?
   ) async throws -> CSVParseResult<AssetCSVRow> {
-    guard let nameIndex = mapping.columnMap[.assetName],
-      let valueIndex = mapping.columnMap[.marketValue]
-    else {
-      return CSVParseResult(
-        rows: [],
-        errors: [
-          CSVError(
-            row: 0, column: nil,
-            message: localizedImportMessage("Mapping missing required columns."))
-        ],
-        warnings: [])
-    }
-
     let document: CSVDocument
     do {
-      document = try await CSVRecordReader.readCancellable(data)
+      document = try await CSVRecordReader.readCancellable(
+        data, preservingRawHeaders: mapping.schema.usesPlatformColumnForFiltering)
     } catch let error as CSVRecordReaderError {
       return CSVParseResult(
         rows: [], errors: [csvError(from: error)], warnings: [])
@@ -161,21 +134,76 @@ extension CSVParsingService {
         warnings: [])
     }
 
-    guard !document.headers.isEmpty else { return emptyFileResult() }
-    guard !document.records.isEmpty else {
-      return noDataRowsResult(warnings: [])
-    }
+    return try await parseAssetCSVAsync(
+      document: document, mapping: mapping, importPlatform: importPlatform)
+  }
 
-    let headers = AssetCSVHeaders(
-      nameIndex: nameIndex,
-      valueIndex: valueIndex,
-      platformIndex: mapping.columnMap[.platform],
-      currencyIndex: mapping.columnMap[.currency],
-      warnings: [])
-    return try await parseAssetDataRowsAsync(
-      records: document.records,
-      headers: headers,
-      importPlatform: importPlatform)
+  nonisolated static func parseAssetCSVAsync(
+    document: CSVDocument,
+    mapping: CSVColumnMapping,
+    importPlatform: String?
+  ) async throws -> CSVParseResult<AssetCSVRow> {
+    guard !document.headers.isEmpty else { return emptyFileResult() }
+    switch mappedAssetHeaders(mapping: mapping, headers: document.headers) {
+    case .failure(let error):
+      return CSVParseResult(rows: [], errors: [error], warnings: [])
+
+    case .success(let headers):
+      guard !document.records.isEmpty else { return noDataRowsResult(warnings: []) }
+      return try await parseAssetDataRowsAsync(
+        records: document.records, headers: headers, importPlatform: importPlatform)
+    }
+  }
+
+  private nonisolated static func mappedAssetHeaders(
+    mapping: CSVColumnMapping, headers: [String]
+  ) -> Result<AssetCSVHeaders, CSVError> {
+    guard let nameIndex = mapping.columnMap[.assetName],
+      let valueIndex = mapping.columnMap[.marketValue]
+    else {
+      return .failure(
+        CSVError(
+          row: 0, column: nil,
+          message: localizedImportMessage("Mapping missing required columns.")))
+    }
+    let platformColumn =
+      mapping.schema.usesPlatformColumnForFiltering
+      ? bulkAssetPlatformColumn(in: headers) : .success(mapping.index(for: .platform))
+    return platformColumn.flatMap { index in
+      if mapping.schema.usesPlatformColumnForFiltering,
+        let index, mapping.columnMap.values.contains(index)
+      {
+        return .failure(
+          CSVError(
+            row: 1, column: CanonicalColumn.platform.rawValue,
+            message: localizedImportMessage(
+              "The Platform column is used to filter rows. Select a different column for the asset field."
+            )))
+      }
+      return .success(
+        AssetCSVHeaders(
+          nameIndex: nameIndex, valueIndex: valueIndex, platformIndex: index,
+          currencyIndex: mapping.columnMap[.currency], warnings: []))
+    }
+  }
+
+  /// Bulk Entry uses the section as the destination and the CSV column to filter rows.
+  nonisolated static func bulkAssetPlatformColumn(in headers: [String]) -> Result<Int?, CSVError> {
+    let matches = canonicalPlatformColumns(
+      inNormalizedHeaders: CSVColumnMapping.normalizedHeaders(headers))
+    guard matches.count < 2 else {
+      return .failure(
+        CSVError(
+          row: 1, column: CanonicalColumn.platform.rawValue,
+          message: localizedImportMessage(
+            "Keep only one Platform column in the CSV, then try again.")))
+    }
+    return .success(matches.first)
+  }
+
+  nonisolated static func canonicalPlatformColumns(inNormalizedHeaders headers: [String]) -> [Int] {
+    let platform = CanonicalColumn.platform.rawValue.lowercased()
+    return headers.indices.filter { headers[$0] == platform }
   }
 
   /// Parses cash flow CSV using a user-provided column mapping.

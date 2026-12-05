@@ -284,28 +284,31 @@ extension ImportView {
     switch result {
     case .success(let urls):
       guard let url = urls.first else { return }
+      mappingEdits = CSVColumnMappingEdits()
       startImportTask { @MainActor in
         await viewModel.loadFile(url)
       }
 
-    case .failure(let error):
-      guard !isUserCancellation(error) else { return }
+    case .failure:
       viewModel.reportFileLoadFailure()
     }
   }
 
   func handleDrop(_ providers: [NSItemProvider]) -> Bool {
-    guard let provider = providers.first else { return false }
+    guard !isAppLocked,
+      let provider = providers.first
+    else { return false }
     let fileName = provider.suggestedName
 
     if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
       provider.loadFileRepresentation(forTypeIdentifier: UTType.fileURL.identifier) {
         url, _ in
         guard let url else {
-          Task { @MainActor in viewModel.reportFileLoadFailure() }
+          Task { @MainActor in await viewModel.reportFileLoadFailureAfterUnlock() }
           return
         }
         Task { @MainActor in
+          mappingEdits = CSVColumnMappingEdits()
           startImportTask { @MainActor in
             await viewModel.loadFile(url)
           }
@@ -320,11 +323,12 @@ extension ImportView {
       ) { data, _ in
         guard let data else {
           Task { @MainActor in
-            viewModel.reportFileLoadFailure()
+            await viewModel.reportFileLoadFailureAfterUnlock()
           }
           return
         }
         Task { @MainActor in
+          mappingEdits = CSVColumnMappingEdits()
           startImportTask { @MainActor in
             await viewModel.loadDroppedData(data, fileName: fileName)
           }
@@ -334,11 +338,5 @@ extension ImportView {
     }
 
     return false
-  }
-
-  private func isUserCancellation(_ error: Error) -> Bool {
-    if error is CancellationError { return true }
-    let nsError = error as NSError
-    return nsError.domain == NSCocoaErrorDomain && nsError.code == NSUserCancelledError
   }
 }

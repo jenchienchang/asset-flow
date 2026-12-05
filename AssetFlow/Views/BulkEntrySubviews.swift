@@ -768,6 +768,18 @@ struct BulkEntryPlatformSection: View, Equatable {
             .font(.callout)
         }
         .helpWhenUnlocked("Import a CSV file to fill values for this platform")
+
+        if platform.savedAssetCSVMapping != nil {
+          Button {
+            csvImportTarget.wrappedValue = .asset(platform: platform, forceMappingReview: true)
+          } label: {
+            Label(
+              String(localized: "Edit Mapping…", table: "Platform"),
+              systemImage: "slider.horizontal.3"
+            )
+            .font(.callout)
+          }
+        }
       }
     }
     .padding(.vertical, 8)

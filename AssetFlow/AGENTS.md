@@ -43,7 +43,7 @@ func requestRefresh() {
 
 ### Model
 
-`@Model final class` with `Decimal` for money, `#Unique` for constraints, explicit `@Relationship` with delete rules (`.cascade`, `.deny`, `.nullify`). Current models are registered in `SchemaV4.models`; preserve frozen V1/V2 and intermediate V3 when assessing a new schema version (`Models/SchemaVersioning.swift`). Domain error enums (`AssetError`, `CategoryError`, `PlatformError`) also live in `Models/`.
+`@Model final class` with `Decimal` for money, `#Unique` for constraints, explicit `@Relationship` with delete rules (`.cascade`, `.deny`, `.nullify`). Current models are registered in `SchemaV5.models`; preserve frozen historical schemas when assessing a new schema version (`Models/SchemaVersioning.swift`). Domain error enums (`AssetError`, `CategoryError`, `PlatformError`) also live in `Models/`.
 
 ### Services
 
@@ -71,7 +71,7 @@ Services include pure calculations, stateful app services, and operations that u
 ## SwiftData Notes
 
 - Single shared `ModelContainer` injected at app root
-- Routine model edits rely on SwiftData autosave; backup restore and Debug preview fixtures explicitly call `ModelContext.save()`
+- Routine model edits rely on SwiftData autosave; Bulk Entry save and backup restore use explicit persistence transactions, and Debug preview fixtures call `ModelContext.save()`
 - Snapshots store directly recorded asset values. Totals and value charts count omitted balances as zero at existing snapshot dates, without persisting zero rows. Individual asset charts start at the first saved balance, including a saved zero. An omitted balance after that date plots at 0% when the converted portfolio total is available and positive. See [`BusinessLogic.md`](../Documentation/BusinessLogic.md#core-concept-snapshot-based-portfolio-model).
 
 ## SwiftUI Pitfalls

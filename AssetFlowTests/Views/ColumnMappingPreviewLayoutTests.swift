@@ -25,6 +25,22 @@ import Testing
 @Suite("ColumnMappingPreviewLayout Tests")
 @MainActor
 struct ColumnMappingPreviewLayoutTests {
+  @Test("Picker labels distinguish duplicate headers by position and identify blank headers")
+  func pickerAccessibilityLabels() {
+    let headers = ["Market Value", "Asset Name", " market value ", "", "  "]
+
+    let labels = ColumnMappingSheet.pickerAccessibilityLabels(headers: headers)
+
+    #expect(
+      labels == [
+        String(localized: "Column \(1): \("Market Value")", table: "Import"),
+        "Asset Name",
+        String(localized: "Column \(3): \("market value")", table: "Import"),
+        String(localized: "Column \(4)", table: "Import"),
+        String(localized: "Column \(5)", table: "Import"),
+      ])
+  }
+
   @Test("Preview takes its content width until the sheet reaches its cap")
   func intrinsicWidthAndHorizontalOverflow() throws {
     let short = previewHost(contentWidth: 180, contentHeight: 80)
@@ -92,6 +108,56 @@ struct ColumnMappingPreviewLayoutTests {
     #expect(wide > 900)
     #expect(wide > narrow + 300)
     #expect(wide <= 1168)
+  }
+
+  @Test(
+    "macOS dismisses the CSV sheet on lock and reopens it on unlock",
+    .enabled(if: NativeLockPresentationChecks.isEnabled))
+  func nativeCSVSheetResumesOnUnlock() throws {
+    let state = PlatformSheetState()
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
+      styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = NSHostingView(rootView: LockablePlatformSheet(state: state))
+    window.makeKeyAndOrderFront(nil)
+    defer { window.close() }
+    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+    try #require(window.sheets.count == 1)
+
+    state.isLocked = true
+    RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+
+    #expect(window.sheets.isEmpty)
+
+    state.isLocked = false
+    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+    #expect(window.sheets.count == 1)
+  }
+
+  @MainActor
+  @Observable
+  final class PlatformSheetState {
+    var isLocked = false
+    var showsSheet = true
+  }
+
+  private struct LockablePlatformSheet: View {
+    @Bindable var state: PlatformSheetState
+
+    var body: some View {
+      Color.clear
+        .modifier(
+          CSVMappingSheetPresentation(isPresented: $state.showsSheet) {
+            ColumnMappingSheet(
+              rawHeaders: ["Price", "Symbol"], schema: .assetWithoutPlatform,
+              sampleRows: [["125", "Dummy asset"]], preparedColumnWidths: [140, 140],
+              initialMapping: [:], parentSize: CGSize(width: 800, height: 600),
+              onConfirm: { _, _ in }, onCancel: {})
+          }
+        )
+        .environment(\.isAppLocked, state.isLocked)
+    }
   }
 
   @Test("Presented sheet opens at its final width")
@@ -229,7 +295,7 @@ struct ColumnMappingPreviewLayoutTests {
             preparedColumnWidths: columnWidths,
             initialMapping: [:],
             parentSize: CGSize(width: 1200, height: 800),
-            onConfirm: { _ in },
+            onConfirm: { _, _ in },
             onCancel: {})
         }
     }
@@ -247,7 +313,7 @@ struct ColumnMappingPreviewLayoutTests {
         preparedColumnWidths: columnWidths,
         initialMapping: [:],
         parentSize: parentSize,
-        onConfirm: { _ in },
+        onConfirm: { _, _ in },
         onCancel: {}))
     host.frame.size = host.fittingSize
     host.layoutSubtreeIfNeeded()

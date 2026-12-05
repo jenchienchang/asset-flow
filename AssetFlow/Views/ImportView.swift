@@ -23,6 +23,7 @@ import UniformTypeIdentifiers
 ///
 /// Occupies the full content area without a list-detail split (SPEC Section 3.1).
 struct ImportView: View {
+  @AppLocked var isAppLocked
   @State var viewModel: ImportViewModel
   @Query private var queryAssets: [Asset]
   @Query private var queryCategories: [Category]
@@ -30,7 +31,8 @@ struct ImportView: View {
   @Query private var querySnapshotAssetValues: [SnapshotAssetValue]
   @Query private var queryCashFlowOperations: [CashFlowOperation]
   @Query private var queryExchangeRates: [ExchangeRate]
-  @State private var showFileImporter = false
+  @State private var csvFileImport = CSVFileImportPresentation<Void>()
+  @State var mappingEdits = CSVColumnMappingEdits()
   @State private var showDiscardAlert = false
   @State var importTask: Task<Void, Never>?
   @State private var newPlatformName = ""
@@ -87,66 +89,62 @@ struct ImportView: View {
       .padding()
     }
     .navigationTitle("Import")
-    .fileImporter(
-      isPresented: $showFileImporter,
-      allowedContentTypes: [UTType.commaSeparatedText],
-      allowsMultipleSelection: false
-    ) { result in
-      handleFileImport(result)
-    }
-    .sheet(
-      isPresented: $viewModel.showColumnMappingSheet,
-      onDismiss: {
-        viewModel.pendingSampleRows = []
-        viewModel.pendingPreviewColumnWidths = []
+    .disabled(isAppLocked)
+    .modifier(
+      CSVFileImporter(presentation: $csvFileImport) { _, result in
+        handleFileImport(result)
       }
-    ) {
-      ColumnMappingSheet(
-        rawHeaders: viewModel.pendingRawHeaders,
-        schema: viewModel.importType == .assets ? .asset : .cashFlow,
-        sampleRows: viewModel.pendingSampleRows,
-        preparedColumnWidths: viewModel.pendingPreviewColumnWidths,
-        initialMapping: viewModel.pendingPartialMapping,
-        parentSize: parentSize,
-        onConfirm: { mapping in
-          startImportTask { @MainActor in
-            await viewModel.confirmColumnMapping(mapping)
-          }
-        },
-        onCancel: {
-          viewModel.showColumnMappingSheet = false
+    )
+    .modifier(
+      CSVMappingSheetPresentation(
+        isPresented: $viewModel.showColumnMappingSheet, onDismiss: viewModel.cancelColumnMapping
+      ) {
+        ColumnMappingSheet(
+          rawHeaders: viewModel.pendingRawHeaders,
+          schema: viewModel.importType == .assets ? .asset : .cashFlow,
+          sampleRows: viewModel.pendingSampleRows,
+          preparedColumnWidths: viewModel.pendingPreviewColumnWidths,
+          initialMapping: viewModel.pendingPartialMapping,
+          parentSize: parentSize,
+          edits: mappingEdits,
+          onConfirm: { mapping, _ in
+            startImportTask { @MainActor in
+              await viewModel.confirmColumnMapping(mapping)
+            }
+          },
+          onCancel: viewModel.cancelColumnMapping
+        )
+      }
+    )
+    .modifier(
+      LockAwarePrompt(title: Text("Discard import?"), isPresented: $showDiscardAlert) {
+        Button("Discard", role: .destructive) {
+          guard !isAppLocked else { return }
+          viewModel.reset()
         }
-      )
-    }
-    .alert("Discard import?", isPresented: $showDiscardAlert) {
-      Button("Discard", role: .destructive) {
-        viewModel.reset()
+        Button("Cancel", role: .cancel) {}
+      } message: {
+        Text("The selected file has not been imported yet.")
       }
-      Button("Cancel", role: .cancel) {}
-    } message: {
-      Text("The selected file has not been imported yet.")
-    }
-    .alert(
-      "Import Error",
-      isPresented: .init(
-        get: { viewModel.importError != nil || viewModel.persistenceError != nil },
-        set: {
-          if !$0 {
-            viewModel.importError = nil
-            viewModel.persistenceError = nil
-          }
+    )
+    .modifier(
+      LockAwarePrompt(
+        title: Text("Import Error"),
+        isPresented: Binding(
+          get: { viewModel.importError != nil || viewModel.persistenceError != nil }, set: { _ in }),
+        retainsRequestOnLock: true
+      ) {
+        Button("OK", role: .cancel) {
+          guard !isAppLocked else { return }
+          viewModel.importError = nil
+          viewModel.persistenceError = nil
         }
-      )
-    ) {
-      Button("OK") {
-        viewModel.importError = nil
-        viewModel.persistenceError = nil
+      } message: {
+        if let error = viewModel.importError ?? viewModel.persistenceError {
+          Text(error)
+        }
       }
-    } message: {
-      if let error = viewModel.importError ?? viewModel.persistenceError {
-        Text(error)
-      }
-    }
+    )
     .onAppear {
       viewModel.refreshAfterStoreChange()
     }
@@ -216,7 +214,7 @@ struct ImportView: View {
               .lineLimit(1)
             Spacer()
             Button("Change") {
-              showFileImporter = true
+              csvFileImport.request(())
             }
           }
           .padding()
@@ -230,7 +228,7 @@ struct ImportView: View {
             Text("Drop a CSV file here or click Browse")
               .foregroundStyle(.secondary)
             Button("Browse...") {
-              showFileImporter = true
+              csvFileImport.request(())
             }
             .helpWhenUnlocked("Browse for a CSV file to import")
           }
