@@ -8,6 +8,7 @@ AssetFlow is a macOS 15.0+ desktop app for snapshot-based portfolio management a
 
 - Do not make decisions during implementation without the developer's explicit approval. Present choices and wait for approval before proceeding.
 - After answering a developer's question or assessment request, do not implement changes discussed in the response unless the developer explicitly approves those changes.
+- Get explicit approval for the specific action before editing a GitHub issue or pull request, posting a comment, or making another change to shared content. Treat questions about what you would do or which option you prefer as requests for advice. For example, “Would you like to update the issue description or add a comment?” asks for a recommendation. Answer with your preference and wait for the developer to authorize the action. Agreement with the proposed content or tool access approval alone does not authorize publishing it.
 
 ## Build and Test
 
