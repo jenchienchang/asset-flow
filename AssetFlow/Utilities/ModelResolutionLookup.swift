@@ -28,6 +28,15 @@ enum ModelSelectionResolver {
     let selectedID = selected[keyPath: id]
     return models.first { $0[keyPath: id] == selectedID }
   }
+
+  static func resolveGroupMember(
+    _ selected: Asset?, among assets: [Asset], in group: AssetGroupRecord?
+  ) -> Asset? {
+    guard let group, let asset = resolve(selected, among: assets, id: \.id),
+      asset.assetGroup?.id == group.id
+    else { return nil }
+    return asset
+  }
 }
 
 private struct AssetResolutionKey: Hashable {

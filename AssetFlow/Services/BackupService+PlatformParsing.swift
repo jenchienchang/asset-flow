@@ -27,7 +27,7 @@ extension BackupService {
     var ids: Set<UUID> = []
     var names: Set<String> = []
     for record in document?.records ?? [] {
-      let hasMapping = version == .v6
+      let hasMapping = version.rawValue >= BackupFormatVersion.v6.rawValue
       guard validateArity(record, expected: hasMapping ? 4 : 3, file: file, issues: &issues) else {
         continue
       }

@@ -31,13 +31,14 @@ MVVM with SwiftData. Models: `@Model` classes (see `AssetFlow/Models/README.md`)
 ```
 Platform (1:Many) → Asset
 Category (1:Many) → Asset
+AssetGroupRecord (1:Many) → Asset
 Asset (Many:Many via SnapshotAssetValue) → Snapshot
 Snapshot (1:Many) → SnapshotAssetValue
 Snapshot (1:Many) → CashFlowOperation
 Snapshot (1:1) → ExchangeRate
 ```
 
-Current models registered in `SchemaV5` (`AssetFlow/Models/SchemaVersioning.swift`). When adding models, assess a new schema version, preserve historical definitions, and update current registration, `AssetFlow/Models/README.md`, and `Documentation/DataModel.md`.
+Current models registered in `SchemaV6` (`AssetFlow/Models/SchemaVersioning.swift`). When adding models, assess a new schema version, preserve historical definitions, and update current registration, `AssetFlow/Models/README.md`, and `Documentation/DataModel.md`.
 
 **Xcode:** When adding files/features, update targets, `AssetFlow/Info.plist`, entitlements, and scheme configs as needed.
 

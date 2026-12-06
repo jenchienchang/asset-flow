@@ -1,12 +1,242 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "1W" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1週"
+          }
+        }
+      }
+    },
+    "3Y" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3年"
+          }
+        }
+      }
+    },
+    "5Y" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5年"
+          }
+        }
+      }
+    },
+    "6M" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "6個月"
+          }
+        }
+      }
+    },
+    "Add or Move Holdings" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新增或移動持倉"
+          }
+        }
+      }
+    },
+    "Adding, removing, or moving holdings recalculates the full history of each affected group." : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新增、移除或移動持倉會重新計算各受影響群組的完整價值歷史。"
+          }
+        }
+      }
+    },
+    "All" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全部"
+          }
+        }
+      }
+    },
+    "Asset Groups" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "資產群組"
+          }
+        }
+      }
+    },
+    "Back to Asset Group" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返回資產群組"
+          }
+        }
+      }
+    },
+    "Cannot Create Asset Group" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法建立資產群組"
+          }
+        }
+      }
+    },
+    "Cannot Rename Asset Group" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法重新命名資產群組"
+          }
+        }
+      }
+    },
+    "Contribution" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "占群組比重"
+          }
+        }
+      }
+    },
     "Currency for %@" : {
       "localizations" : {
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ 的幣別"
+          }
+        }
+      }
+    },
+    "Delete Asset Group" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刪除資產群組"
+          }
+        }
+      }
+    },
+    "Delete Asset Group?" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要刪除資產群組嗎？"
+          }
+        }
+      }
+    },
+    "Edit Group" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編輯群組"
+          }
+        }
+      }
+    },
+    "Hide Grouped Assets" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隱藏已分組的資產"
+          }
+        }
+      }
+    },
+    "Latest Value" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最新價值"
+          }
+        }
+      }
+    },
+    "Members" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "成員"
+          }
+        }
+      }
+    },
+    "New Asset Group" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新增資產群組"
+          }
+        }
+      }
+    },
+    "No members" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沒有成員"
+          }
+        }
+      }
+    },
+    "Not recorded" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未記錄"
+          }
+        }
+      }
+    },
+    "Remove from Group" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "從群組移除"
+          }
+        }
+      }
+    },
+    "Rename Asset Group" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新命名資產群組"
           }
         }
       }
@@ -558,6 +788,16 @@
     },
     "" : {
 
+    },
+    "Your holdings and their snapshot history will be kept." : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "持倉及其快照歷史將會保留。"
+          }
+        }
+      }
     },
     "—" : {
       "comment" : "A placeholder text used to represent missing or unavailable data.",
@@ -2808,7 +3048,6 @@
     },
     "Group assets by platform or category" : {
       "comment" : "A help text describing the purpose of the \"Grouping Picker\".",
-      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "zh-Hant" : {
@@ -4628,7 +4867,14 @@
       }
     },
     "Segment" : {
-
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "走勢區段"
+          }
+        }
+      }
     },
     "Select a category" : {
       "localizations" : {
@@ -4741,14 +4987,12 @@
       }
     },
     "Show %@ time range" : {
-      "comment" : "A button that filters the chart data to show a specific time range. The label is the raw value of the `ChartTimeRange` case.",
-      "extractionState" : "stale",
-      "isCommentAutoGenerated" : true,
+      "comment" : "Tooltip for a chart time range button. The placeholder is the localized range label.",
       "localizations" : {
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "顯示%@時間範圍"
+            "value" : "顯示範圍：%@"
           }
         }
       }
@@ -5134,7 +5378,14 @@
 
     },
     "Unavailable" : {
-
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法取得"
+          }
+        }
+      }
     },
     "Uncategorized" : {
       "comment" : "A label displayed above the \"Uncategorized\" section.",

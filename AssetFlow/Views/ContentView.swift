@@ -96,6 +96,7 @@ struct ContentView: View {
   @Query private var querySnapshots: [Snapshot]
   @Query private var queryPlatforms: [Platform]
   @Query private var queryAssets: [Asset]
+  @Query private var queryAssetGroups: [AssetGroupRecord]
   @Query private var queryCategories: [Category]
   @Query private var querySnapshotAssetValues: [SnapshotAssetValue]
   @Query private var queryCashFlowOperations: [CashFlowOperation]
@@ -109,6 +110,8 @@ struct ContentView: View {
   #endif
   @State private var selectedSnapshot: Snapshot?
   @State private var selectedAsset: Asset?
+  @State private var selectedAssetGroup: AssetGroupRecord?
+  @State private var selectedGroupMember: Asset?
   @State private var selectedCategory: Category?
   @State private var categoryEditingSession = CategoryEditingSession()
   @State private var selectedPlatform: UUID?
@@ -351,6 +354,7 @@ struct ContentView: View {
       assets: queryAssets,
       platforms: queryPlatforms,
       categories: queryCategories,
+      assetGroups: queryAssetGroups,
       snapshotAssetValues: querySnapshotAssetValues,
       cashFlowOperations: queryCashFlowOperations,
       exchangeRates: queryExchangeRates)
@@ -378,6 +382,10 @@ struct ContentView: View {
     selectedSnapshot = ModelSelectionResolver.resolve(
       selectedSnapshot, among: querySnapshots, id: \.id)
     selectedAsset = ModelSelectionResolver.resolve(selectedAsset, among: queryAssets, id: \.id)
+    selectedAssetGroup = ModelSelectionResolver.resolve(
+      selectedAssetGroup, among: queryAssetGroups, id: \.id)
+    selectedGroupMember = ModelSelectionResolver.resolveGroupMember(
+      selectedGroupMember, among: queryAssets, in: selectedAssetGroup)
     selectedCategory = ModelSelectionResolver.resolve(
       selectedCategory, among: queryCategories, id: \.id)
 
@@ -496,29 +504,7 @@ struct ContentView: View {
       }
 
     case .assets:
-      HStack(spacing: 0) {
-        AssetListView(
-          modelContext: modelContext,
-          selectedAsset: $selectedAsset
-        )
-        .frame(minWidth: 250, idealWidth: 300)
-
-        Divider()
-
-        if let asset = selectedAsset {
-          AssetDetailView(
-            asset: asset,
-            modelContext: modelContext,
-            onDelete: {
-              selectedAsset = nil
-            }
-          )
-          .id(ObjectIdentifier(asset))
-          .frame(maxWidth: .infinity)
-        } else {
-          placeholderView("Select an asset", systemImage: "tray")
-        }
-      }
+      assetsPane
 
     case .categories:
       GeometryReader { geometry in
@@ -622,6 +608,59 @@ struct ContentView: View {
 
     case nil:
       placeholderView("Select a section", systemImage: "sidebar.left")
+    }
+  }
+
+  private var assetsPane: some View {
+    HStack(spacing: 0) {
+      AssetListView(
+        modelContext: modelContext,
+        selectedAsset: $selectedAsset, selectedGroup: $selectedAssetGroup
+      )
+      .frame(minWidth: 250, idealWidth: 300)
+
+      Divider()
+
+      if let asset = selectedGroupMember, selectedAssetGroup != nil {
+        VStack(alignment: .leading, spacing: 0) {
+          Button {
+            selectedGroupMember = nil
+          } label: {
+            Label("Back to Asset Group", systemImage: "chevron.left")
+          }
+          .disabled(isAppLocked)
+          .padding()
+          Divider()
+          AssetDetailView(
+            asset: asset, modelContext: modelContext, onDelete: { selectedGroupMember = nil }
+          )
+          .id(ObjectIdentifier(asset))
+        }
+        .frame(maxWidth: .infinity)
+      } else if let group = selectedAssetGroup {
+        AssetGroupDetailView(
+          group: group,
+          onOpenAsset: { selectedGroupMember = $0 },
+          onDelete: { selectedAssetGroup = nil }
+        )
+        .id(ObjectIdentifier(group))
+        .frame(maxWidth: .infinity)
+      } else if let asset = selectedAsset {
+        AssetDetailView(
+          asset: asset,
+          modelContext: modelContext,
+          onDelete: {
+            selectedAsset = nil
+          }
+        )
+        .id(ObjectIdentifier(asset))
+        .frame(maxWidth: .infinity)
+      } else {
+        placeholderView("Select an asset", systemImage: "tray")
+      }
+    }
+    .onChange(of: selectedAssetGroup?.id) {
+      selectedGroupMember = nil
     }
   }
 

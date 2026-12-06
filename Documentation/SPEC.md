@@ -163,6 +163,12 @@ ______________________________________________________________________
 - When grouped by platform, assets without a platform appear under a "(No Platform)" group at the end of the list.
 - Each row shows the asset name, platform, category, latest value in its native currency, and share of the full latest-snapshot portfolio when available.
 
+**Asset groups:**
+
+- Create, rename, and delete named groups. Add, remove, or move existing holdings between groups. Each holding can belong to one group. Deleting a group preserves holdings and their recorded history.
+- The **Asset Groups** section shows each group’s latest displayed value and share of the full portfolio when available. **Hide Grouped Assets** defaults to off and remembers its setting. Group rows stay visible under both Assets filters.
+- Group detail shows the latest total, member values and contributions, and a chart and table based on current membership. An empty group shows **No members**. If no current member has a saved value, the group has no value history. Otherwise the chart and table cover every portfolio snapshot, including dates before the first saved member value. If the latest snapshot omits every member of a group with recorded history, the latest value is zero. See [Asset Group Valuation](BusinessLogic.md#asset-group-valuation).
+
 **Asset detail view:**
 
 - Value History and Portfolio Share start at the first saved balance, including a saved zero, and use existing snapshot dates from then on. Both charts stay empty for an asset with no saved balance. The newest-first table shows editable recorded values.
@@ -252,8 +258,8 @@ Accessible via menu bar (AssetFlow > Settings) or keyboard shortcut (Cmd+,).
 
 1. **Data Management**
 
-   - **Export Backup** — Saves application data and the settings covered by the backup format in a user-selected ZIP archive. The current archive format is version 4; its manifest and CSV contracts belong in [`APIDesign.md`](APIDesign.md). App-lock settings and other device preferences are outside the backed-up settings set.
-   - **Restore from Backup** — Requires confirmation before replacing application data and the backed-up settings. Formats 1 through 4 are accepted. Validate the archive before replacement; if validation or persistence fails, preserve the existing database and settings. On success, refresh views. See [`APIDesign.md`](APIDesign.md) for file layout and [`SecurityAndPrivacy.md`](SecurityAndPrivacy.md) for backup protections and limits.
+   - **Export Backup** — Saves application data and the settings covered by the backup format in a user-selected ZIP archive. The current archive format is version 7; its manifest and CSV contracts belong in [`APIDesign.md`](APIDesign.md). App-lock settings and other device preferences are outside the backed-up settings set.
+   - **Restore from Backup** — Requires confirmation before replacing application data and the backed-up settings. Formats 1 through 7 are accepted. Validate the archive before replacement; if validation or persistence fails, preserve the existing database and settings. On success, refresh views. See [`APIDesign.md`](APIDesign.md) for file layout and [`SecurityAndPrivacy.md`](SecurityAndPrivacy.md) for backup protections and limits.
 
 1. **App Lock** — Protects portfolio data behind device authentication.
 

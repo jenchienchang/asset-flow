@@ -65,6 +65,7 @@ enum Constants {
     static let screenLockTimeout = "screenLockTimeout"
     static let platformOrder = "platformOrder"
     static let hideStaleAssets = "hideStaleAssets"
+    static let hideGroupedAssets = "hideGroupedAssets"
   }
 
   enum Parsing {

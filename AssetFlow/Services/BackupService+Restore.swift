@@ -40,11 +40,32 @@ extension BackupService {
     let assets = try modelContext.fetch(FetchDescriptor<Asset>())
     for item in assets { modelContext.delete(item) }
 
+    let groups = try modelContext.fetch(FetchDescriptor<AssetGroupRecord>())
+    for item in groups { modelContext.delete(item) }
+
     let platforms = try modelContext.fetch(FetchDescriptor<Platform>())
     for item in platforms { modelContext.delete(item) }
 
     let categories = try modelContext.fetch(FetchDescriptor<Category>())
     for item in categories { modelContext.delete(item) }
+  }
+
+  static func restoreAssetGroups(
+    _ records: [BackupAssetGroupRecord], modelContext: ModelContext, assetIDMap: [UUID: Asset]
+  ) throws {
+    for record in records {
+      let group = AssetGroupRecord(id: record.id, name: record.name)
+      modelContext.insert(group)
+      for id in record.memberIDs {
+        guard let asset = assetIDMap[id] else {
+          throw BackupError.restoreFailed(
+            String(
+              localized: "Validated asset group member was not available during insertion.",
+              table: "Services"))
+        }
+        asset.assign(to: group)
+      }
+    }
   }
 
   static func restorePlatforms(

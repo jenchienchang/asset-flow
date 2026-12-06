@@ -21,6 +21,16 @@
         }
       }
     },
+    "An asset group with this name already exists." : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已有同名的資產群組。"
+          }
+        }
+      }
+    },
     "An asset named '%@' already exists without a platform." : {
       "localizations" : {
         "zh-Hant" : {
@@ -43,6 +53,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "名為「%1$@」的資產已存在於平台「%2$@」。"
+          }
+        }
+      }
+    },
+    "Enter an asset group name." : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請輸入資產群組名稱。"
           }
         }
       }

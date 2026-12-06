@@ -69,7 +69,7 @@ The convenience `totalValue` and `netCashFlow` methods return `Decimal?`; `categ
 
 ### SettingsService
 
-[`SettingsService.swift`](../AssetFlow/Services/SettingsService.swift) is an `@Observable @MainActor` singleton. Changes to `mainCurrency`, `dateFormat`, `defaultPlatform`, and `hideStaleAssets` persist immediately to `UserDefaults`. Their defaults are `USD`, `.abbreviated`, an empty platform, and `true` respectively. Platform ordering is stored on Platform records. The legacy name-order key is read only for migration. `createForTesting()` creates isolated storage; `createForTesting(userDefaults:)` uses a caller-supplied store. Only currency, date format, and default-platform preferences are transferred by the [backup format](#backup-interchange-format); the others remain unchanged on restore. `CurrencyService` separately caches the downloaded currency-name list in `UserDefaults`.
+[`SettingsService.swift`](../AssetFlow/Services/SettingsService.swift) is an `@Observable @MainActor` singleton. Changes to `mainCurrency`, `dateFormat`, `defaultPlatform`, `hideStaleAssets`, and `hideGroupedAssets` persist immediately to `UserDefaults`. Their defaults are `USD`, `.abbreviated`, an empty platform, `true`, and `false`, respectively. Platform ordering is stored on Platform records. The legacy name-order key is read only for migration. `createForTesting()` creates isolated storage; `createForTesting(userDefaults:)` uses a caller-supplied store. Only currency, date format, and default-platform preferences are transferred by the [backup format](#backup-interchange-format); the others remain unchanged on restore. `CurrencyService` separately caches the downloaded currency-name list in `UserDefaults`.
 
 ### AuthenticationService
 
@@ -99,7 +99,7 @@ The service owns `LockEventInbox`. Its mutex serializes notification receipt wit
 
 | Call                                                  | Actor and result                             | Effect                                                                                                                                 |
 | ----------------------------------------------------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `exportBackup(to:modelContext:settingsService:)`      | `@MainActor async throws -> Void`            | Reads models and covered settings, serializes a v6 archive, then replaces or creates the destination after the archive is complete.    |
+| `exportBackup(to:modelContext:settingsService:)`      | `@MainActor async throws -> Void`            | Reads models and covered settings, serializes a v7 archive, then replaces or creates the destination after the archive is complete.    |
 | `validateBackup(at:)`                                 | `nonisolated async throws -> BackupManifest` | Extracts and validates a ZIP without changing app data.                                                                                |
 | `restoreFromBackup(at:modelContext:settingsService:)` | `@MainActor async throws -> Void`            | Validates first, then replaces model data and the covered settings. The source also has a defaulted checkpoint hook for restore tests. |
 
@@ -162,7 +162,7 @@ A valid rename first assigns distinct positions in the current display order, in
 
 ## Backup Interchange Format
 
-The current export format is **v6**. Restore accepts **v1–v6**. [`BackupTypes.swift`](../AssetFlow/Services/BackupTypes.swift) defines transfer records and ordered headers; [`BackupService+Export.swift`](../AssetFlow/Services/BackupService+Export.swift) writes them; [`BackupService+Parsing.swift`](../AssetFlow/Services/BackupService+Parsing.swift) chooses headers by manifest version.
+The current export format is **v7**. Restore accepts **v1–v7**. [`BackupTypes.swift`](../AssetFlow/Services/BackupTypes.swift) defines transfer records and ordered headers; [`BackupService+Export.swift`](../AssetFlow/Services/BackupService+Export.swift) writes them; [`BackupService+Parsing.swift`](../AssetFlow/Services/BackupService+Parsing.swift) chooses headers by manifest version.
 
 ### Archive and Manifest
 
@@ -170,32 +170,34 @@ The canonical ZIP places `manifest.json` and CSV files at its root. Restore also
 
 `manifest.json` exports `formatVersion` (integer), `exportTimestamp` (ISO 8601 timestamp with timezone), and `appVersion` (nonempty string). The exporter uses `ISO8601DateFormatter`. Restore accepts valid Internet-date-time timestamps with `Z` or a numeric timezone, including fractional seconds. Missing or mistyped required JSON keys fail decoding; additional manifest keys are ignored by the decoder. An unsupported `formatVersion` is rejected.
 
-For example, a v6 manifest can contain:
+For example, a v7 manifest can contain:
 
 ```json
-{"formatVersion":6,"exportTimestamp":"2026-10-14T10:30:00Z","appVersion":"0.7.1"}
+{"formatVersion":7,"exportTimestamp":"2026-10-14T10:30:00Z","appVersion":"0.7.1"}
 ```
 
-The six shared portfolio and settings CSV files below are required for every supported version. V5 and V6 additionally require `platforms.csv`, including for an empty portfolio. `exchange_rates.csv` is exported in v6, is optional on restore for v3–v6, and is not accepted for v1/v2. An absent optional rate file restores no stored rates; it does not invent rates.
+The six shared portfolio and settings CSV files below are required for every supported version. V5 and later require `platforms.csv`. V7 requires `asset_groups.csv` and `asset_group_memberships.csv`, including for an empty portfolio. `exchange_rates.csv` is exported in v7, is optional on restore for v3–v7, and is not accepted for v1/v2. An absent optional rate file restores no stored rates; it does not invent rates.
 
 ### Exact Ordered CSV Headers
 
-Headers are case-sensitive and ordered. A v6 export uses these exact header lines:
+Headers are case-sensitive and ordered. A v7 export uses these exact header lines:
 
-| File                        | v6 header                                                                                     |
-| --------------------------- | --------------------------------------------------------------------------------------------- |
-| `categories.csv`            | `id,name,targetAllocationPercentage,displayOrder,minimumBalanceAmount,minimumBalanceCurrency` |
-| `platforms.csv`             | `id,name,displayOrder,assetCSVMappingBase64`                                                  |
-| `assets.csv`                | `id,name,platformID,categoryID,currency`                                                      |
-| `snapshots.csv`             | `id,date,createdAt`                                                                           |
-| `snapshot_asset_values.csv` | `snapshotID,assetID,marketValue`                                                              |
-| `cash_flow_operations.csv`  | `id,snapshotID,description,amount,currency`                                                   |
-| `settings.csv`              | `key,value`                                                                                   |
-| `exchange_rates.csv`        | `snapshotID,baseCurrency,fetchDate,isFallback,ratesJSON`                                      |
+| File                          | v7 header                                                                                     |
+| ----------------------------- | --------------------------------------------------------------------------------------------- |
+| `categories.csv`              | `id,name,targetAllocationPercentage,displayOrder,minimumBalanceAmount,minimumBalanceCurrency` |
+| `platforms.csv`               | `id,name,displayOrder,assetCSVMappingBase64`                                                  |
+| `assets.csv`                  | `id,name,platformID,categoryID,currency`                                                      |
+| `asset_groups.csv`            | `id,name`                                                                                     |
+| `asset_group_memberships.csv` | `assetID,groupID`                                                                             |
+| `snapshots.csv`               | `id,date,createdAt`                                                                           |
+| `snapshot_asset_values.csv`   | `snapshotID,assetID,marketValue`                                                              |
+| `cash_flow_operations.csv`    | `id,snapshotID,description,amount,currency`                                                   |
+| `settings.csv`                | `key,value`                                                                                   |
+| `exchange_rates.csv`          | `snapshotID,baseCurrency,fetchDate,isFallback,ratesJSON`                                      |
 
-For v1–v4 restore, `platforms.csv` is not model input; use the v6 headers above unless the file and version appear here. These are the complete replacement header lines:
+For v1–v4 restore, `platforms.csv` is not model input; use the v7 headers above unless the file and version appear here. These are the complete replacement header lines:
 
-| Restore version | File                       | Header instead of v6                              |
+| Restore version | File                       | Header instead of v7                              |
 | --------------- | -------------------------- | ------------------------------------------------- |
 | v5              | `platforms.csv`            | `id,name,displayOrder`                            |
 | v1              | `categories.csv`           | `id,name,targetAllocationPercentage`              |
@@ -204,9 +206,11 @@ For v1–v4 restore, `platforms.csv` is not model input; use the v6 headers abov
 | v1–v2           | `assets.csv`               | `id,name,platform,categoryID`                     |
 | v1–v2           | `cash_flow_operations.csv` | `id,snapshotID,description,amount`                |
 
-`exchange_rates.csv` is not accepted in v1/v2. In v3 it may be absent; when present, its header is the v6 header above. Thus each supported version has an exact header for every accepted file without relying on model-property names.
+`exchange_rates.csv` is not accepted in v1/v2. In v3 it may be absent; when present, its header is the v7 header above. Thus each supported version has an exact header for every accepted file without relying on model-property names.
 
-V5 and V6 preserve platform UUIDs, names, and display order, including empty hidden platforms. `assets.csv.platformID` is empty for no platform and otherwise must reference `platforms.csv`. Platform names must be nonempty and unique after trimming, whitespace collapse, and lowercasing; display order must be a nonnegative integer. Legacy platform strings are resolved with the same normalization. In V6 the optional `assetCSVMappingBase64` field contains Base64-encoded UTF-8 JSON with a `headers` array and an `assignments` object from canonical asset field names to zero-based indices. Invalid mappings reject the backup. An empty field or a pre-V6 backup restores no mapping.
+V5 and later preserve platform UUIDs, names, and display order, including empty hidden platforms. `assets.csv.platformID` is empty for no platform and otherwise must reference `platforms.csv`. Platform names must be nonempty and unique after trimming, whitespace collapse, and lowercasing; display order must be a nonnegative integer. Legacy platform strings are resolved with the same normalization. In V6 and later the optional `assetCSVMappingBase64` field contains Base64-encoded UTF-8 JSON with a `headers` array and an `assignments` object from canonical asset field names to zero-based indices. Invalid mappings reject the backup. An empty field or a pre-V6 backup restores no mapping.
+
+V7 stores empty and populated groups in `asset_groups.csv`. Group IDs are unique UUIDs, and group names must be nonblank and unique after normalization. Each membership references an existing asset and group, and each asset may appear at most once in the membership file. Restoring v1–v6 removes existing groups and restores the archived holdings ungrouped.
 
 The cash-flow backup field is `description` even though the SwiftData model property is `cashFlowDescription`. Restoring v1 categories supplies `displayOrder = 0`. Restoring pre-v4 categories supplies no minimum amount or currency. Restoring v1/v2 assets and cash flows supplies an empty currency, which retains display-currency inheritance.
 
@@ -233,7 +237,7 @@ dateFormat,abbreviated
 defaultPlatform,
 ```
 
-Unknown, missing, or duplicate settings keys are rejected. Other preferences, including stale-asset visibility, app-lock settings, and the cached currency list, are not exported and remain unchanged on restore. Platform order is part of the platform model data and is replaced with that graph. Other archive entries are not imported as model data. An exchange-rate file in v1/v2, wrong-version CSV headers, and invalid required fields are rejected; extra manifest keys do not extend the format.
+Unknown, missing, or duplicate settings keys are rejected. Other preferences, including stale-asset visibility, grouped-asset visibility, app-lock settings, and the cached currency list, are not exported and remain unchanged on restore. Platform order is part of the platform model data and is replaced with that graph. Other archive entries are not imported as model data. An exchange-rate file in v1/v2, wrong-version CSV headers, and invalid required fields are rejected; extra manifest keys do not extend the format.
 
 ### Validation and Restore Boundary
 

@@ -27,11 +27,12 @@ struct ChartTimeRangeSelector: View {
   var body: some View {
     HStack(spacing: 4) {
       ForEach(ChartTimeRange.allCases) { range in
+        let label = range.localizedLabel()
         Button {
           withAnimation(AnimationConstants.chart) { selection = range }
         } label: {
           let isSelected = selection == range
-          Text(range.rawValue)
+          Text(label)
             .font(.caption2)
             .padding(.horizontal, 6)
             .padding(.vertical, 3)
@@ -52,7 +53,7 @@ struct ChartTimeRangeSelector: View {
             )
         }
         .buttonStyle(.plain)
-        .helpWhenUnlocked("Show \(range.rawValue) time range")
+        .helpWhenUnlocked(LocalizedStringKey("Show \(label) time range"))
       }
     }
   }

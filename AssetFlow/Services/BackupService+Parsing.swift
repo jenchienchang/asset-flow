@@ -34,7 +34,13 @@ extension BackupService {
 
     var documents: [String: BackupCSVDocument] = [:]
     let requiredFiles =
-      version.hasPlatformRecords ? BackupCSV.allCSVFileNames : BackupCSV.commonCSVFileNames
+      if version == .v7 {
+        BackupCSV.allCSVFileNames
+      } else if version.hasPlatformRecords {
+        BackupCSV.v6CSVFileNames
+      } else {
+        BackupCSV.commonCSVFileNames
+      }
     for fileName in requiredFiles {
       let fileURL = dir.appending(path: fileName)
       guard FileManager.default.fileExists(atPath: fileURL.path) else {
@@ -74,6 +80,10 @@ extension BackupService {
       documents[BackupCSV.Categories.fileName], version: version, issues: &issues)
     let assets = parseAssets(
       documents[BackupCSV.Assets.fileName], version: version, issues: &issues)
+    let assetGroups = parseAssetGroups(
+      groups: documents[BackupCSV.AssetGroups.fileName],
+      memberships: documents[BackupCSV.AssetGroupMemberships.fileName],
+      assetIDs: Set(assets.map(\.id)), issues: &issues)
     let snapshots = parseSnapshots(
       documents[BackupCSV.Snapshots.fileName], issues: &issues)
     let snapshotAssetValues = parseSnapshotAssetValues(
@@ -105,6 +115,7 @@ extension BackupService {
     return ValidatedBackup(
       manifest: manifest,
       platforms: platforms,
+      assetGroups: assetGroups,
       categories: categories,
       assets: assets,
       snapshots: snapshots,
@@ -172,6 +183,12 @@ extension BackupService {
 
     case BackupCSV.Platforms.fileName:
       version == .v5 ? BackupCSV.Platforms.v5Headers : BackupCSV.Platforms.headers
+
+    case BackupCSV.AssetGroups.fileName:
+      BackupCSV.AssetGroups.headers
+
+    case BackupCSV.AssetGroupMemberships.fileName:
+      BackupCSV.AssetGroupMemberships.headers
 
     case BackupCSV.Snapshots.fileName:
       BackupCSV.Snapshots.headers

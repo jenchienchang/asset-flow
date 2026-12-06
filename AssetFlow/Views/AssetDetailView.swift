@@ -337,7 +337,9 @@ struct AssetDetailView: View {
         )
     }
     .buttonStyle(.plain)
-    .helpWhenUnlocked("Show values converted to \(SettingsService.shared.mainCurrency)")
+    .helpWhenUnlocked(
+      LocalizedStringKey("Show values converted to \(SettingsService.shared.mainCurrency)")
+    )
     .accessibilityLabel("Show values converted to \(SettingsService.shared.mainCurrency)")
     .accessibilityAddTraits(showConvertedChart ? .isSelected : [])
   }
@@ -348,9 +350,7 @@ struct AssetDetailView: View {
     for entry: AssetValueHistoryEntry, currency: String
   ) -> some View {
     let sav = entry.snapshotAssetValue
-    return Text(entry.marketValue.formatted(currency: currency))
-      .monospacedDigit()
-      .frame(maxWidth: .infinity, alignment: .trailing)
+    return AssetValueHistoryAmount(value: entry.marketValue, currency: currency)
       .contentShape(Rectangle())
       .onTapGesture(count: 2) {
         editingAssetValue = sav
@@ -392,23 +392,11 @@ struct AssetDetailView: View {
           }
           .alignment(.trailing)
           TableColumn("Converted Value") { entry in
-            if let converted = entry.convertedMarketValue {
-              Text(converted.formatted(currency: displayCurrency))
-                .monospacedDigit()
-                .frame(maxWidth: .infinity, alignment: .trailing)
-            } else {
-              Text("—")
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-            }
+            AssetValueHistoryAmount(value: entry.convertedMarketValue, currency: displayCurrency)
           }
           .alignment(.trailing)
         }
-        .tableStyle(.bordered(alternatesRowBackgrounds: true))
-        .scrollDisabled(true)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(-1)
-        .clipped()
+        .assetValueHistoryTableStyle()
       } else {
         Table(history) {
           TableColumn("Date") { entry in
@@ -419,11 +407,7 @@ struct AssetDetailView: View {
           }
           .alignment(.trailing)
         }
-        .tableStyle(.bordered(alternatesRowBackgrounds: true))
-        .scrollDisabled(true)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(-1)
-        .clipped()
+        .assetValueHistoryTableStyle()
       }
     }
   }

@@ -41,11 +41,21 @@ struct AssetPortfolioSharePresentation {
 
 /// Asset list view with grouping by platform or category.
 ///
+private enum AssetListSelection: Hashable {
+  case asset(Asset)
+  case group(AssetGroupRecord)
+}
+
 /// Displays all assets grouped by the selected mode, with each row showing
 /// the asset name, platform, category, latest value, and portfolio share.
 struct AssetListView: View {
   @State private var viewModel: AssetListViewModel
   @Binding var selectedAsset: Asset?
+  @Binding var selectedGroup: AssetGroupRecord?
+  @Query private var assetGroups: [AssetGroupRecord]
+  @State private var showCreateGroup = false
+  @State private var groupName = ""
+  @State private var groupError: String?
   @Query private var assets: [Asset]
   @Query private var snapshots: [Snapshot]
   @Environment(\.isAppLocked) private var isAppLocked
@@ -60,16 +70,20 @@ struct AssetListView: View {
     min(idealPortfolioPercentageWidth, maximumPortfolioPercentageWidth)
   }
 
-  init(modelContext: ModelContext, selectedAsset: Binding<Asset?>) {
+  init(
+    modelContext: ModelContext, selectedAsset: Binding<Asset?>,
+    selectedGroup: Binding<AssetGroupRecord?> = .constant(nil)
+  ) {
     _viewModel = State(wrappedValue: AssetListViewModel(modelContext: modelContext))
     _selectedAsset = selectedAsset
+    _selectedGroup = selectedGroup
   }
 
   var body: some View {
     Group {
       if case .failed(let message) = viewModel.loadState {
         DataLoadErrorView(message: message) { viewModel.loadAssets() }
-      } else if viewModel.groups.isEmpty {
+      } else if viewModel.groups.isEmpty && viewModel.assetGroups.isEmpty {
         emptyState
       } else {
         assetList
@@ -78,13 +92,32 @@ struct AssetListView: View {
     .navigationTitle("Assets")
     .toolbar {
       ToolbarItem(placement: .automatic) {
+        Button {
+          groupName = ""
+          showCreateGroup = true
+        } label: {
+          Label("New Asset Group", systemImage: "plus")
+        }
+        .disabled(isAppLocked)
+        .helpWhenUnlocked(LocalizedStringKey("New Asset Group"))
+      }
+      ToolbarItem(placement: .automatic) {
+        @Bindable var settings = SettingsService.shared
+        Toggle(isOn: $settings.hideGroupedAssets) {
+          Label("Hide Grouped Assets", systemImage: "rectangle.on.rectangle.slash")
+        }
+        .toggleStyle(.button)
+        .disabled(isAppLocked)
+        .helpWhenUnlocked(LocalizedStringKey("Hide Grouped Assets"))
+      }
+      ToolbarItem(placement: .automatic) {
         Picker("Grouping", selection: $viewModel.groupingMode) {
           Text("By Platform").tag(AssetGroupingMode.byPlatform)
           Text("By Category").tag(AssetGroupingMode.byCategory)
         }
         .pickerStyle(.segmented)
         .disabled(isAppLocked)
-        .helpWhenUnlocked("Group assets by platform or category")
+        .helpWhenUnlocked(LocalizedStringKey("Group assets by platform or category"))
         .accessibilityIdentifier("Grouping Picker")
       }
       ToolbarItem(placement: .automatic) {
@@ -107,7 +140,7 @@ struct AssetListView: View {
         }
         .toggleStyle(.button)
         .disabled(isAppLocked)
-        .helpWhenUnlocked("Hide Stale Assets")
+        .helpWhenUnlocked(LocalizedStringKey("Hide Stale Assets"))
         .accessibilityIdentifier("Hide Stale Assets Toggle")
       }
     }
@@ -120,6 +153,27 @@ struct AssetListView: View {
         viewModel.requestRefresh()
       }
       selectedAsset = ModelSelectionResolver.resolve(selectedAsset, among: assets, id: \.id)
+      selectedGroup = ModelSelectionResolver.resolve(selectedGroup, among: assetGroups, id: \.id)
+    }
+    .onChange(of: isAppLocked) {
+      if isAppLocked {
+        showCreateGroup = false
+        groupName = ""
+        groupError = nil
+      }
+    }
+    .alert("New Asset Group", isPresented: $showCreateGroup) {
+      TextField("Name", text: $groupName)
+      Button("Cancel", role: .cancel) {}
+      Button("Create") { createGroup() }
+    }
+    .alert(
+      "Cannot Create Asset Group",
+      isPresented: Binding(get: { groupError != nil }, set: { if !$0 { groupError = nil } })
+    ) {
+      Button("OK") {}
+    } message: {
+      Text(groupError ?? "")
     }
     .onChange(of: viewModel.groupingMode) {
       viewModel.loadAssets()
@@ -132,18 +186,26 @@ struct AssetListView: View {
   }
 
   private var queryRevision: ModelQueryRevision {
-    ModelQueryRevision(snapshots: snapshots, assets: assets)
+    ModelQueryRevision(snapshots: snapshots, assets: assets, assetGroups: assetGroups)
   }
 
   // MARK: - Asset List
 
   private var assetList: some View {
-    List(selection: $selectedAsset) {
+    List(selection: selection) {
+      if !viewModel.assetGroups.isEmpty {
+        Section("Asset Groups") {
+          ForEach(viewModel.assetGroups) { row in
+            assetGroupRow(row)
+              .tag(AssetListSelection.group(row.group))
+          }
+        }
+      }
       ForEach(viewModel.groups) { group in
         Section(group.name) {
           ForEach(group.assets, id: \.asset.id) { rowData in
             assetRow(rowData)
-              .tag(rowData.asset)
+              .tag(AssetListSelection.asset(rowData.asset))
           }
         }
       }
@@ -157,10 +219,30 @@ struct AssetListView: View {
     .accessibilityIdentifier("Asset List")
   }
 
-  private var portfolioPercentageSizingGrid: some View {
-    let percentages = viewModel.groups.flatMap(\.assets).compactMap {
-      $0.portfolioPercentage?.formattedPercentage()
+  private var selection: Binding<AssetListSelection?> {
+    Binding {
+      selectedGroup.map(AssetListSelection.group) ?? selectedAsset.map(AssetListSelection.asset)
+    } set: { selection in
+      switch selection {
+      case .asset(let asset):
+        selectedGroup = nil
+        selectedAsset = asset
+
+      case .group(let group):
+        selectedAsset = nil
+        selectedGroup = group
+
+      case nil:
+        selectedAsset = nil
+        selectedGroup = nil
+      }
     }
+  }
+
+  private var portfolioPercentageSizingGrid: some View {
+    let assetShares = viewModel.groups.flatMap(\.assets).compactMap(\.portfolioPercentage)
+    let groupShares = viewModel.assetGroups.compactMap(\.portfolioPercentage)
+    let percentages = (assetShares + groupShares).map { $0.formattedPercentage() }
 
     // Size across groups and cap the column at the width of a regular signed percentage.
     return Grid(verticalSpacing: 0) {
@@ -195,54 +277,53 @@ struct AssetListView: View {
     deleteAsset(asset)
   }
 
+  private func assetGroupRow(_ row: AssetGroupRow) -> some View {
+    assetRowLayout(
+      name: row.group.name, portfolioPercentage: row.portfolioPercentage,
+      centerName: row.categoryName == nil
+    ) {
+      if let categoryName = row.categoryName {
+        Text(categoryName)
+      }
+    } amount: {
+      if case .value(let value) = row.latest {
+        assetAmount(value.formatted(currency: row.currency))
+      } else {
+        AssetGroupTotalLabel(value: row.latest, currency: row.currency)
+          .font(.caption)
+          .foregroundStyle(.secondary)
+      }
+    }
+  }
+
   private func assetRow(_ rowData: AssetRowData) -> some View {
-    HStack {
-      VStack(alignment: .leading, spacing: 2) {
-        Text(rowData.asset.name)
-          .font(.body)
-
-        HStack(spacing: 8) {
-          if !rowData.asset.platform.isEmpty {
-            Text(rowData.asset.platform)
-          }
-          if let categoryName = rowData.asset.category?.name {
-            Text(categoryName)
-          }
-        }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-      }
-      .frame(minWidth: minimumAssetIdentityWidth, maxWidth: .infinity, alignment: .leading)
-
+    assetRowLayout(name: rowData.asset.name, portfolioPercentage: rowData.portfolioPercentage) {
       HStack(spacing: 8) {
-        HStack(spacing: 4) {
-          if let value = rowData.latestValue {
-            let effectiveCurrency =
-              rowData.asset.currency.isEmpty
-              ? SettingsService.shared.mainCurrency : rowData.asset.currency
-            let amount = value.formatted(currency: effectiveCurrency)
-            if effectiveCurrency != SettingsService.shared.mainCurrency {
-              Text(effectiveCurrency.uppercased())
-                .font(.caption2)
-                .padding(.horizontal, 4)
-                .padding(.vertical, 1)
-                .background(.quaternary, in: Capsule())
-            }
-            Text(amount)
-              .font(.body)
-              .monospacedDigit()
-              .minimumScaleFactor(0.85)
-              .helpWhenUnlocked(amount)
-          } else {
-            Text("\u{2014}")
-              .foregroundStyle(.secondary)
-          }
+        if !rowData.asset.platform.isEmpty {
+          Text(rowData.asset.platform)
         }
-
-        portfolioPercentageCell(rowData.portfolioPercentage)
+        if let categoryName = rowData.asset.category?.name {
+          Text(categoryName)
+        }
       }
-      .lineLimit(1)
-      .layoutPriority(1)
+    } amount: {
+      HStack(spacing: 4) {
+        if let value = rowData.latestValue {
+          let displayCurrency = SettingsService.shared.mainCurrency
+          let currency = rowData.asset.currency.isEmpty ? displayCurrency : rowData.asset.currency
+          if currency != displayCurrency {
+            Text(currency.uppercased())
+              .font(.caption2)
+              .padding(.horizontal, 4)
+              .padding(.vertical, 1)
+              .background(.quaternary, in: Capsule())
+          }
+          assetAmount(value.formatted(currency: currency))
+        } else {
+          Text("—")
+            .foregroundStyle(.secondary)
+        }
+      }
     }
     .contextMenu {
       Button("Delete", role: .destructive) {
@@ -250,6 +331,51 @@ struct AssetListView: View {
       }
       .disabled((rowData.asset.snapshotAssetValues?.count ?? 0) > 0)
     }
+  }
+
+  private func assetRowLayout(
+    name: String, portfolioPercentage: Decimal?, centerName: Bool = false,
+    @ViewBuilder subtitle: () -> some View, @ViewBuilder amount: () -> some View
+  ) -> some View {
+    let title = Text(name).font(.body)
+    return HStack {
+      VStack(alignment: .leading, spacing: 2) {
+        if centerName {
+          title.hidden().accessibilityHidden(true)
+        } else {
+          title.helpWhenUnlocked(name)
+        }
+
+        ZStack(alignment: .leading) {
+          // Reserve the caption height for rows without platform or category metadata.
+          Text(verbatim: " ").hidden().accessibilityHidden(true)
+          subtitle()
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+      }
+      .frame(minWidth: minimumAssetIdentityWidth, maxWidth: .infinity, alignment: .leading)
+      .overlay(alignment: .leading) {
+        if centerName {
+          title.helpWhenUnlocked(name)
+        }
+      }
+
+      HStack(spacing: 8) {
+        amount()
+        portfolioPercentageCell(portfolioPercentage)
+      }
+      .layoutPriority(1)
+    }
+    .lineLimit(1)
+  }
+
+  private func assetAmount(_ amount: String) -> some View {
+    Text(amount)
+      .font(.body)
+      .monospacedDigit()
+      .minimumScaleFactor(0.85)
+      .helpWhenUnlocked(amount)
   }
 
   @ViewBuilder
@@ -311,6 +437,17 @@ struct AssetListView: View {
   }
 
   // MARK: - Actions
+
+  private func createGroup() {
+    guard !isAppLocked else { return }
+    do {
+      let group = try viewModel.createAssetGroup(name: groupName)
+      viewModel.loadAssets()
+      selection.wrappedValue = .group(group)
+    } catch {
+      groupError = error.localizedDescription
+    }
+  }
 
   private func deleteAsset(_ asset: Asset) {
     do {

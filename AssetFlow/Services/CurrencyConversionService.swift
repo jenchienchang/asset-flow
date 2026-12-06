@@ -222,6 +222,20 @@ enum CurrencyConversionService {
     return normalized.isEmpty ? displayCurrency : normalized
   }
 
+  /// Converts one recorded holding using the snapshot's display-currency rate record.
+  static func convertedAssetValue(
+    _ assetValue: SnapshotAssetValue, in snapshot: Snapshot, displayCurrency: String
+  ) -> Decimal? {
+    let display = displayCurrency.lowercased()
+    let currency = effectiveCurrency(assetValue.asset?.currency, displayCurrency: display)
+    let rate = snapshot.exchangeRate
+    guard currency == display || rate?.baseCurrency.lowercased() == display else { return nil }
+    let converted = convert(
+      value: assetValue.marketValue, from: currency, to: display, using: rate,
+      forSnapshotDate: snapshot.date)
+    return converted.flatMap { $0.isFinite ? $0 : nil }
+  }
+
   /// Converts a value from one currency to another.
   ///
   /// Returns nil when a required exchange rate is unavailable.
@@ -263,7 +277,7 @@ enum CurrencyConversionService {
     displayCurrency: String,
     convertedTotal: Decimal?
   ) -> Decimal? {
-    guard let convertedTotal, convertedTotal.isFinite, convertedTotal > 0 else { return nil }
+    guard convertedTotal != nil else { return nil }
     let currency = effectiveCurrency(assetValue.asset?.currency, displayCurrency: displayCurrency)
     return convert(
       value: assetValue.marketValue,
@@ -271,10 +285,13 @@ enum CurrencyConversionService {
       to: displayCurrency,
       using: snapshot.exchangeRate,
       forSnapshotDate: snapshot.date
-    ).flatMap { value in
-      let share = value / convertedTotal * 100
-      return share.isFinite ? share : nil
-    }
+    ).flatMap { portfolioShare(convertedValue: $0, convertedTotal: convertedTotal) }
+  }
+
+  static func portfolioShare(convertedValue: Decimal, convertedTotal: Decimal?) -> Decimal? {
+    guard let convertedTotal, convertedTotal.isFinite, convertedTotal > 0 else { return nil }
+    let share = convertedValue / convertedTotal * 100
+    return share.isFinite ? share : nil
   }
 
   /// Computes net cash flow for a snapshot, converting each operation's amount

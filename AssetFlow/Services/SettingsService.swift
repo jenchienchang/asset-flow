@@ -68,6 +68,12 @@ class SettingsService {
     }
   }
 
+  var hideGroupedAssets: Bool {
+    didSet {
+      userDefaults.set(hideGroupedAssets, forKey: Constants.UserDefaultsKeys.hideGroupedAssets)
+    }
+  }
+
   private init(userDefaults: UserDefaults = .standard) {
     self.userDefaults = userDefaults
 
@@ -90,6 +96,7 @@ class SettingsService {
     self.hideStaleAssets =
       (userDefaults.object(forKey: Constants.UserDefaultsKeys.hideStaleAssets) as? Bool)
       ?? Constants.DefaultValues.defaultHideStaleAssets
+    self.hideGroupedAssets = userDefaults.bool(forKey: Constants.UserDefaultsKeys.hideGroupedAssets)
   }
 
   /// Creates an isolated instance for testing purposes

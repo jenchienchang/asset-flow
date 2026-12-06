@@ -1,20 +1,20 @@
 # Data Model
 
-AssetFlow stores portfolio state as dated snapshots, not as a transaction ledger. This document defines the seven SwiftData entities, their relationships, and the integrity and migration rules for the stored graph. [`SPEC.md`](SPEC.md) defines intended product behavior, [`BusinessLogic.md`](BusinessLogic.md) owns calculations and allocation policy, and [`APIDesign.md`](APIDesign.md) owns backup and CSV formats.
+AssetFlow stores portfolio state as dated snapshots, not as a transaction ledger. This document defines the SwiftData entities, their relationships, and the integrity and migration rules for the stored graph. [`SPEC.md`](SPEC.md) defines intended product behavior, [`BusinessLogic.md`](BusinessLogic.md) owns calculations and allocation policy, and [`APIDesign.md`](APIDesign.md) owns backup and CSV formats.
 
 ## Persistence Boundaries
 
-| Data                                                                                  | Storage                                                              | Boundary                                                                                               |
-| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Platforms, categories, assets, snapshots, recorded values, cash flows, exchange rates | SwiftData, using `CurrentSchema.schema`                              | The seven versioned models below form the persistent portfolio graph.                                  |
-| Display preferences, stale-asset visibility, app-lock settings                        | `UserDefaults` through `SettingsService` and `AuthenticationService` | These are not SwiftData models. The backup format includes only some preferences.                      |
-| Downloaded currency list                                                              | `UserDefaults` through `CurrencyService`                             | A reusable currency-list cache, separate from snapshot exchange-rate records.                          |
-| Decoded exchange-rate dictionary                                                      | `ExchangeRate._cachedRates`, marked `@Transient`                     | An in-memory cache rebuilt from persisted `ratesJSON` and cleared on rate updates.                     |
-| Backup manifest and records                                                           | ZIP transfer data produced by `BackupService`                        | A serialized copy of selected data, not a second live model store; see [`APIDesign.md`](APIDesign.md). |
+| Data                                                                                                | Storage                                                              | Boundary                                                                                               |
+| --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Platforms, categories, asset groups, assets, snapshots, recorded values, cash flows, exchange rates | SwiftData, using `CurrentSchema.schema`                              | The versioned models below form the persistent portfolio graph.                                        |
+| Display preferences, stale-asset visibility, app-lock settings                                      | `UserDefaults` through `SettingsService` and `AuthenticationService` | These are not SwiftData models. The backup format includes only some preferences.                      |
+| Downloaded currency list                                                                            | `UserDefaults` through `CurrencyService`                             | A reusable currency-list cache, separate from snapshot exchange-rate records.                          |
+| Decoded exchange-rate dictionary                                                                    | `ExchangeRate._cachedRates`, marked `@Transient`                     | An in-memory cache rebuilt from persisted `ratesJSON` and cleared on rate updates.                     |
+| Backup manifest and records                                                                         | ZIP transfer data produced by `BackupService`                        | A serialized copy of selected data, not a second live model store; see [`APIDesign.md`](APIDesign.md). |
 
 Money amounts, percentage targets, and exchange rates use `Decimal`; no model stores monetary values as `Float` or `Double`. A target percentage is stored on the 0–100 scale, while a minimum amount is denominated in its paired currency. Asset and cash-flow currencies are strings; an empty string means that conversion uses the current display currency. This inherited currency is distinct from a missing exchange rate. See [`BusinessLogic.md`](BusinessLogic.md) for conversion and result-availability rules.
 
-`UUID` properties identify Platform, Category, Asset, Snapshot, and CashFlowOperation records in application and backup data. `SnapshotAssetValue` and `ExchangeRate` use relationships for their identity in the graph. SwiftData also gives persistent models its own `persistentModelID`; the `#Unique` declarations below identify the actual model-level uniqueness keys. Portfolio totals, converted values, net cash flow, category assessments, and rebalancing targets are derived rather than stored.
+`UUID` properties identify Platform, Category, Asset, Snapshot, and CashFlowOperation records in application and backup data. An AssetGroupRecord also has an application UUID. `SnapshotAssetValue` and `ExchangeRate` use relationships for their identity in the graph. SwiftData also gives persistent models its own `persistentModelID`; the `#Unique` declarations below identify the actual model-level uniqueness keys. Portfolio totals, converted values, net cash flow, category assessments, and rebalancing targets are derived rather than stored.
 
 ## Entities
 
@@ -51,6 +51,10 @@ A Platform identifies a brokerage, bank, exchange, or other custodian independen
 
 `PlatformService` resolves names and validates renames before mutation. Display and normalized names change together; neither has a public setter. A rename preserves UUID, asset assignments, and order. See [`APIDesign.md`](APIDesign.md#platform-operations) for the rename mutation contract. Empty records remain stored but are hidden from platform lists and pickers; resolving their names reuses them. Deletion is denied while assets reference the platform. Totals and history are calculated, not stored on Platform.
 
+### AssetGroupRecord
+
+An [AssetGroupRecord](../AssetFlow/Models/AssetGroupRecord.swift) stores a UUID, a display name, and the inverse of the members’ optional group relationship. An empty group can exist independently. Deleting a group clears that relationship on its assets and preserves their categories, platforms, and recorded values. The model stores membership without derived values or history.
+
 ### Asset
 
 An Asset persists across snapshots and is identified for import matching by its name and platform. See [`Asset.swift`](../AssetFlow/Models/Asset.swift).
@@ -63,6 +67,7 @@ An Asset persists across snapshots and is identified for import matching by its 
 | `platformRecord`      | `Platform?`             | Optional persisted custodian relationship; nil means none             | `nil`                               |
 | `currency`            | `String`                | Native currency; empty inherits display currency for conversion       | `""`                                |
 | `category`            | `Category?`             | Optional category assignment                                          | `nil`                               |
+| `assetGroup`          | `AssetGroupRecord?`     | Optional group membership                                             | `nil`                               |
 | `snapshotAssetValues` | `[SnapshotAssetValue]?` | Recorded values across snapshots                                      | Empty collection in the initializer |
 
 Text input uses `normalizedForIdentity` to trim outer whitespace, collapse internal whitespace, and lowercase names. Platform text resolves to a record; matching persisted assets then uses normalized asset name and optional platform UUID. Derived platform groups, totals, and history also use platform UUIDs, independently of display labels. The model's `#Unique` key uses `identityKey`, combining normalized asset name with the platform UUID or an explicit nil scope. A relationship-based compound constraint does not enforce the nil-platform case. Name, platform assignment, and identity key have private setters and change together through `updateIdentity(name:platform:)`; application operations reject conflicts before mutation. `platform` is a read-only display/interchange projection of `platformRecord?.name`, returning an empty string for nil; no platform name string is stored on Asset. [`BusinessLogic.md`](BusinessLogic.md#asset-identity-and-matching) owns matching and rename behavior.
@@ -145,6 +150,7 @@ The model's `convert(value:from:to:)` uses positive finite cross-rates and retur
 
 ```text
 Platform ←── optional platformRecord ── Asset
+AssetGroupRecord ←── optional assetGroup ── Asset
 Category ←── optional category ── Asset
 Asset ←── one asset ── SnapshotAssetValue ── one snapshot ──→ Snapshot
 Snapshot ── zero or more ──→ CashFlowOperation
@@ -157,6 +163,7 @@ Each SnapshotAssetValue connects one Asset to one Snapshot in a valid saved grap
 | ------------------------------------------------------------ | -------------------------------------------- | ------------------------------------------------------------------ |
 | `Platform.assets` ↔ `Asset.platformRecord`                   | Platform: 0–many assets; Asset: 0–1 platform | `.deny` on `Platform.assets`; `.nullify` on `Asset.platformRecord` |
 | `Category.assets` ↔ `Asset.category`                         | Category: 0–many assets; Asset: 0–1 category | `.deny` on `Category.assets`; `.nullify` on `Asset.category`       |
+| `AssetGroupRecord.members` ↔ `Asset.assetGroup`              | Group: 0–many assets, asset: 0–1 group       | `.nullify` on both sides                                           |
 | `Asset.snapshotAssetValues` ↔ `SnapshotAssetValue.asset`     | Asset: 0–many values; value: one asset       | `.deny` on `Asset.snapshotAssetValues`                             |
 | `Snapshot.assetValues` ↔ `SnapshotAssetValue.snapshot`       | Snapshot: 0–many values; value: one snapshot | `.cascade` on `Snapshot.assetValues`                               |
 | `Snapshot.cashFlowOperations` ↔ `CashFlowOperation.snapshot` | Snapshot: 0–many flows; flow: one snapshot   | `.cascade` on `Snapshot.cashFlowOperations`                        |
@@ -182,9 +189,11 @@ These declared keys are not substitutes for validation before mutation. In parti
 
 ## Schema, Migration, and Preservation
 
-[`SchemaVersioning.swift`](../AssetFlow/Models/SchemaVersioning.swift) selects SchemaV5 (5.0.0) as current. V1 and V2 model definitions are frozen in [`SchemaV1Models.swift`](../AssetFlow/Models/SchemaV1Models.swift) and [`SchemaV2Models.swift`](../AssetFlow/Models/SchemaV2Models.swift). The migration plan opens V1 through V2, whose category minimum fields are optional.
+[`SchemaVersioning.swift`](../AssetFlow/Models/SchemaVersioning.swift) selects SchemaV6 (6.0.0) as current. V1 and V2 model definitions are frozen in [`SchemaV1Models.swift`](../AssetFlow/Models/SchemaV1Models.swift) and [`SchemaV2Models.swift`](../AssetFlow/Models/SchemaV2Models.swift). The migration plan opens V1 through V2, whose category minimum fields are optional.
 
 V2→V3 first rejects duplicate normalized asset-name/platform pairs before changing the graph. V3 is an intermediate schema retaining the old asset string alongside the new relationship: the custom migration creates one platform per normalized nonempty name and assigns assets without changing their UUIDs or recorded values. Migrated platforms without a legacy ordering preference use the same name ordering as new platforms. V3 also fills each asset identity key. V3→V4 removes the old string and enforces uniqueness on that key. V4→V5 adds the optional mapping to Platform using a lightweight migration. V4 is frozen in [`SchemaV4Models.swift`](../AssetFlow/Models/SchemaV4Models.swift). A collision fails migration; records are never silently merged. Store-open failure shows a database error and exits without deleting or recreating the store. [`AssetFlowApp.swift`](../AssetFlow/AssetFlowApp.swift) opens the normal disk store through this migration plan; Debug preview launches and tests use separate disposable stores.
+
+V5→V6 adds groups and optional asset membership through lightweight migration. Existing assets start ungrouped. [SchemaV5Models.swift](../AssetFlow/Models/SchemaV5Models.swift) preserves the previous schema, and [AssetGroupPersistenceTests.swift](../AssetFlowTests/Integration/AssetGroupPersistenceTests.swift) checks migration and reopening.
 
 After opening, `PlatformService.migrateLegacyOrder` transfers the old UserDefaults name ordering to platform records and clears the old key only after saving successfully. Platform IDs and ordering then belong to SwiftData. [`PlatformPersistenceTests.swift`](../AssetFlowTests/Integration/PlatformPersistenceTests.swift) checks V2 conversion, reopen identity, and collision preservation; [`CategoryGoalMigrationTests.swift`](../AssetFlowTests/Integration/CategoryGoalMigrationTests.swift) checks the V1 path and financial graph. Future released-schema changes require a new migration assessment and frozen historical definitions. [`DevelopmentGuide.md`](DevelopmentGuide.md#working-with-swiftdata) owns the contributor procedure.
 
@@ -192,6 +201,6 @@ Current queries fetch snapshots by normalized date and read value history throug
 
 ## Backup Mapping
 
-Backup transfer records carry entity UUIDs and relationship references rather than persisting duplicate foreign-key properties on the SwiftData models. For example, `Asset.category` maps to a category UUID, and a cash flow's Swift `cashFlowDescription` maps to a transfer field named `description`. Snapshot and rate dates serialize as ISO 8601 timestamps, not date-only strings. The current backup format is v6, distinct from SwiftData SchemaV5. It includes all platform records, their UUIDs, order and optional mappings, asset platform UUID references, and Category minimum amount and currency. V5 restores platform records with no mapping. V1–v4 backups remain readable: their platform names resolve to shared platform relationships. V1–v3 backups have no category minimums; v4 retains minimums and the currency/rate data introduced in v3.
+Backup transfer records carry entity UUIDs and relationship references rather than persisting duplicate foreign-key properties on the SwiftData models. For example, `Asset.category` maps to a category UUID, and a cash flow's Swift `cashFlowDescription` maps to a transfer field named `description`. Snapshot and rate dates serialize as ISO 8601 timestamps, not date-only strings. Backup format v7 stores group UUIDs, names, and references to member assets. Earlier archives restore holdings ungrouped. The current format includes all platform records, their UUIDs, order and optional mappings, asset platform UUID references, and Category minimum amount and currency. V5 restores platform records with no mapping. V1–v4 backups remain readable: their platform names resolve to shared platform relationships. V1–v3 backups have no category minimums; v4 retains minimums and the currency/rate data introduced in v3.
 
 The format transfers only the documented settings subset; other UserDefaults preferences and the currency-list cache are outside the model graph. [`APIDesign.md`](APIDesign.md#backupservice) owns exact headers, field order, null representation, archive layout, and restore compatibility. [`BackupTypes.swift`](../AssetFlow/Services/BackupTypes.swift) and [`BackupService+Export.swift`](../AssetFlow/Services/BackupService+Export.swift) define the current transfer records and writer.

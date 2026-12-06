@@ -54,6 +54,38 @@ struct ModelResolutionLookupTests {
     #expect(resolved == nil)
   }
 
+  @Test("Restored group member selection requires the restored holding to remain in the group")
+  func restoredGroupMemberSelection() {
+    let container = TestDataManager.createInMemoryContainer()
+    let context = container.mainContext
+    let originalGroup = AssetGroupRecord(name: "Index")
+    let original = Asset(name: "VOO")
+    original.assign(to: originalGroup)
+    let restoredGroup = AssetGroupRecord(id: originalGroup.id, name: "Index")
+    let other = AssetGroupRecord(name: "Other")
+    let restored = Asset(name: "VOO")
+    restored.id = original.id
+    context.insert(restoredGroup)
+    context.insert(other)
+    context.insert(restored)
+
+    restored.assign(to: restoredGroup)
+    #expect(
+      ModelSelectionResolver.resolveGroupMember(original, among: [restored], in: restoredGroup)
+        === restored)
+
+    restored.assign(to: other)
+    #expect(
+      ModelSelectionResolver.resolveGroupMember(original, among: [restored], in: restoredGroup)
+        == nil)
+    restored.assign(to: nil)
+    #expect(
+      ModelSelectionResolver.resolveGroupMember(original, among: [restored], in: restoredGroup)
+        == nil)
+    #expect(ModelSelectionResolver.resolveGroupMember(original, among: [restored], in: nil) == nil)
+    withExtendedLifetime(container) {}
+  }
+
   @Test("Asset lookup preserves normalized first-match behavior")
   func assetLookupPreservesNormalizedFirstMatch() throws {
     let container = TestDataManager.createInMemoryContainer()
