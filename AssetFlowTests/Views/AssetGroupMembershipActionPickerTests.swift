@@ -16,6 +16,7 @@
 //
 
 import AppKit
+import SwiftData
 import SwiftUI
 import Testing
 
@@ -24,6 +25,43 @@ import Testing
 @Suite("Asset Group Membership Action Picker Tests")
 @MainActor
 struct AssetGroupMembershipActionPickerTests {
+  @Test(
+    "Each tab prioritizes exact group and member name matches equally", arguments: [false, true])
+  func prioritizesMatchingNames(moving: Bool) throws {
+    let container = TestDataManager.createInMemoryContainer()
+    let context = container.mainContext
+    let group = AssetGroupRecord(name: "Nasdaq 100 Index")
+    let otherGroup = AssetGroupRecord(name: "Other")
+    let memberPlatform = Platform(name: "Member Platform")
+    let candidatePlatform = Platform(name: "Candidate Platform")
+    context.insert(group)
+    context.insert(otherGroup)
+    context.insert(memberPlatform)
+    context.insert(candidatePlatform)
+
+    let memberNames = ["QQQ", "IWM"]
+    let members = memberNames.map { name in
+      let asset = Asset(name: name, platform: memberPlatform)
+      context.insert(asset)
+      asset.assign(to: group)
+      return asset
+    }
+    let candidateNames = ["Zebra", "QQQ", "Nasdaq 100", "Apple", "Nasdaq 100 Index", "IWM"]
+    let candidates = candidateNames.map { name in
+      let asset = Asset(name: name, platform: candidatePlatform)
+      context.insert(asset)
+      asset.assign(to: moving ? otherGroup : nil)
+      return asset
+    }
+    try context.save()
+
+    let result = AssetGroupDetailView.membershipCandidates(members + candidates, for: group)
+    #expect(
+      result.map(\.name) == ["IWM", "Nasdaq 100 Index", "QQQ", "Apple", "Nasdaq 100", "Zebra"])
+    #expect(result.allSatisfy { ($0.assetGroup != nil) == moving })
+    withExtendedLifetime(container) {}
+  }
+
   @Test(
     "The native segments fill the available width equally", arguments: [CGFloat(240), CGFloat(360)])
   func fillsAvailableWidth(width: CGFloat) throws {

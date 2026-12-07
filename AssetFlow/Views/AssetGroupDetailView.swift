@@ -132,7 +132,7 @@ struct AssetGroupDetailView: View {
     let members = (group.members ?? []).sorted {
       ($0.name, $0.platform) < ($1.name, $1.platform)
     }
-    let candidates = assets.filter { $0.assetGroup?.id != group.id }
+    let candidates = Self.membershipCandidates(assets, for: group)
     let valuation = snapshots.last.map {
       AssetGroupValuation.value(of: group, in: $0, displayCurrency: currency)
     }
@@ -178,6 +178,16 @@ struct AssetGroupDetailView: View {
           }
         }
       }
+    }
+  }
+
+  static func membershipCandidates(_ assets: [Asset], for group: AssetGroupRecord) -> [Asset] {
+    let matchingNames = Set([group.name] + (group.members ?? []).map(\.name))
+    return assets.filter { $0.assetGroup?.id != group.id }.sorted { lhs, rhs in
+      let lhsMatches = matchingNames.contains(lhs.name)
+      let rhsMatches = matchingNames.contains(rhs.name)
+      if lhsMatches != rhsMatches { return lhsMatches }
+      return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
     }
   }
 
