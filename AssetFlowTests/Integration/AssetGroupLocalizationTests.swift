@@ -53,7 +53,11 @@ struct AssetGroupLocalizationTests {
         "Cannot Create Asset Group", "Cannot Rename Asset Group", "Delete Asset Group?",
         "Your holdings and their snapshot history will be kept.", "Edit Group",
         "Members", "Add or Move Holdings", "Remove from Group", "Back to Asset Group",
-        "Adding, removing, or moving holdings recalculates the full history of each affected group.",
+        "Holding action", "Add Holdings", "Move Holdings", "No ungrouped holdings",
+        "No holdings in other groups",
+        "Removing a holding recalculates this group’s full history.",
+        "Adding a holding recalculates this group’s full history.",
+        "Moving a holding recalculates both groups’ full histories.",
         "No members", "No recorded values", "Not recorded", "Unavailable", "Latest Value",
         "Contribution", "Value History", "Market Value", "No data for selected period",
         "No converted values for selected period", "%@ of portfolio", "Date", "Value", "Segment",
@@ -75,6 +79,16 @@ struct AssetGroupLocalizationTests {
         #expect(translated != key, "\(table): \(key)")
       }
     }
+  }
+
+  @Test("The move picker identifies the current group in Traditional Chinese")
+  func currentGroupLabel() throws {
+    let bundle = try traditionalChineseBundle()
+    let group = "S&P 500"
+    let platform = "Broker A"
+    let subtitle = String(localized: "\(platform) · Currently in \(group)", bundle: bundle)
+    #expect(subtitle == "Broker A · 目前屬於 S&P 500")
+    #expect(String(localized: "Currently in \(group)", bundle: bundle) == "目前屬於 S&P 500")
   }
 
   @Test("Chart range labels and tooltips use Traditional Chinese")

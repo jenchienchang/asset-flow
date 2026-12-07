@@ -15,6 +15,7 @@
 //  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
 
+import AppKit
 import SwiftData
 import SwiftUI
 
@@ -47,11 +48,19 @@ struct AssetGroupDetailView: View {
 
   @Environment(\.modelContext) private var context
   @Environment(\.isAppLocked) private var isAppLocked
+  @Environment(\.locale) private var locale
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Query(sort: \Snapshot.date) private var snapshots: [Snapshot]
   @Query(sort: \Asset.name) private var assets: [Asset]
   @State private var showRename = false
   @State private var showDelete = false
   @State private var showMembership = false
+  @State private var minimumMembershipHeight: CGFloat = 0
+  @State private var membershipTabHeights: (add: CGFloat, move: CGFloat) = (0, 0)
+  @State private var membershipAction: AssetGroupMembershipActionPicker.Action = .add
+  @State private var membershipAnchor = NSView()
+  @State private var membershipPopoverLayout: AssetGroupMembershipPopoverLayout?
+  @State private var membershipPopoverPlacement: Edge?
   @State private var name = ""
   @State private var renameError: String?
   @State private var timeRange: ChartTimeRange = .all
@@ -131,22 +140,11 @@ struct AssetGroupDetailView: View {
       HStack {
         Text("Members").font(.headline).accessibilityAddTraits(.isHeader)
         Spacer()
-        Button("Add or Move Holdings") { showMembership = true }
-          .popover(
-            isPresented: Binding(
-              get: { showMembership && !isAppLocked },
-              set: { showMembership = $0 }
-            )
-          ) {
-            membershipPicker(candidates)
-          }
-          .disabled(isAppLocked || candidates.isEmpty)
+        membershipPickerButton(candidates)
       }
-      Text(
-        "Adding, removing, or moving holdings recalculates the full history of each affected group."
-      )
-      .foregroundStyle(.secondary)
       if !members.isEmpty {
+        Text("Removing a holding recalculates this group’s full history.")
+          .foregroundStyle(.secondary)
         Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
           GridRow {
             Text("Asset")
@@ -183,34 +181,181 @@ struct AssetGroupDetailView: View {
     }
   }
 
-  private func membershipPicker(_ candidates: [Asset]) -> some View {
-    ScrollView {
-      LazyVStack(alignment: .leading, spacing: 12) {
-        ForEach(candidates, id: \.id) { asset in
-          Button {
-            guard !isAppLocked else { return }
-            asset.assign(to: group)
-            showMembership = false
-          } label: {
-            VStack(alignment: .leading, spacing: 4) {
-              Text(asset.name)
-              if let source = asset.assetGroup {
-                Text(verbatim: "\(platformName(asset)) · \(source.name)")
-                  .font(.caption)
-                  .foregroundStyle(.secondary)
-              } else {
-                Text(platformName(asset)).font(.caption).foregroundStyle(.secondary)
-              }
+  private func membershipPickerButton(_ candidates: [Asset]) -> some View {
+    Button("Add or Move Holdings") {
+      membershipAction = candidates.contains { $0.assetGroup == nil } ? .add : .move
+      minimumMembershipHeight = measuredMembershipHeight(candidates)
+      guard let layout = fittedMembershipPopover() else { return }
+      membershipTabHeights = (
+        measuredMembershipHeight(candidates, action: .add),
+        measuredMembershipHeight(candidates, action: .move)
+      )
+      membershipPopoverLayout = layout
+      membershipPopoverPlacement = nil
+      showMembership = true
+    }
+    .background {
+      MembershipPopoverAnchor(view: membershipAnchor)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+    .onGeometryChange(for: CGRect.self) {
+      $0.frame(in: .global)
+    } action: { _ in
+      refreshMembershipPopoverLayout()
+    }
+    .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResizeNotification)) {
+      notification in
+      guard let window = notification.object as? NSWindow, window === membershipAnchor.window
+      else { return }
+      refreshMembershipPopoverLayout()
+    }
+    .popover(
+      isPresented: Binding(
+        get: { showMembership && !isAppLocked },
+        set: { showMembership = $0 }
+      ),
+      arrowEdge: membershipPopoverLayout?.arrowEdge ?? .top
+    ) {
+      if let layout = membershipPopoverLayout {
+        let adding = membershipAction == .add
+        let height = layout.height(
+          fitting: adding ? membershipTabHeights.add : membershipTabHeights.move,
+          otherTabHeight: adding ? membershipTabHeights.move : membershipTabHeights.add,
+          placement: membershipPopoverPlacement)
+        membershipPicker(candidates, selection: $membershipAction)
+          .frame(height: height)
+          .background {
+            MembershipPopoverPlacementReader(anchor: membershipAnchor) { placement in
+              guard showMembership, membershipPopoverPlacement != placement else { return }
+              membershipPopoverPlacement = placement
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
           }
-          .buttonStyle(.plain)
+      }
+    }
+    .disabled(isAppLocked || candidates.isEmpty)
+  }
+
+  private func membershipPicker(
+    _ candidates: [Asset], selection: Binding<AssetGroupMembershipActionPicker.Action>,
+    measurementRowLimit: Int? = nil
+  ) -> some View {
+    let action = selection.wrappedValue
+    let moving = action == .move
+    let holdings = candidates.filter { moving ? $0.assetGroup != nil : $0.assetGroup == nil }
+    let emptyMessage: LocalizedStringKey =
+      moving ? "No holdings in other groups" : "No ungrouped holdings"
+    let historyMessage: LocalizedStringKey =
+      moving
+      ? "Moving a holding recalculates both groups’ full histories."
+      : "Adding a holding recalculates this group’s full history."
+
+    return VStack(alignment: .leading, spacing: 0) {
+      AssetGroupMembershipActionPicker(selection: selection)
+        .padding()
+
+      Divider()
+      if let measurementRowLimit {
+        membershipPickerRows(holdings.prefix(measurementRowLimit), emptyMessage: emptyMessage)
+      } else {
+        ScrollView {
+          membershipPickerRows(holdings[...], emptyMessage: emptyMessage)
+        }
+        .id(action)
+      }
+
+      Divider()
+      Text(historyMessage)
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding()
+    }
+    .frame(width: 360)
+  }
+
+  private func membershipPickerRows(
+    _ holdings: ArraySlice<Asset>, emptyMessage: LocalizedStringKey
+  ) -> some View {
+    LazyVStack(alignment: .leading, spacing: 12) {
+      if holdings.isEmpty {
+        Text(emptyMessage)
+          .foregroundStyle(.secondary)
+      }
+      ForEach(holdings, id: \.id) { asset in
+        membershipOption(asset)
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding()
+  }
+
+  private func measuredMembershipHeight(_ candidates: [Asset]) -> CGFloat {
+    // Reserve room for the tabs, notice, and the first row in either tab.
+    [AssetGroupMembershipActionPicker.Action.add, .move].map { action in
+      measuredMembershipHeight(candidates, action: action, rowLimit: 1)
+    }.reduce(0, max)
+  }
+
+  private func measuredMembershipHeight(
+    _ candidates: [Asset], action: AssetGroupMembershipActionPicker.Action, rowLimit: Int = .max
+  ) -> CGFloat {
+    let host = NSHostingView(
+      rootView: membershipPicker(
+        candidates, selection: .constant(action), measurementRowLimit: rowLimit
+      )
+      .fixedSize(horizontal: false, vertical: true)
+      .environment(\.locale, locale)
+      .environment(\.dynamicTypeSize, dynamicTypeSize))
+    return host.fittingSize.height.rounded(.up)
+  }
+
+  private func fittedMembershipPopover() -> AssetGroupMembershipPopoverLayout? {
+    guard let window = membershipAnchor.window, !membershipAnchor.bounds.isEmpty
+    else { return nil }
+    let trigger = window.convertToScreen(membershipAnchor.convert(membershipAnchor.bounds, to: nil))
+    return .fitting(
+      trigger: trigger, window: window.frame,
+      visibleScreen: window.screen?.visibleFrame ?? window.frame,
+      minimumHeight: minimumMembershipHeight)
+  }
+
+  private func refreshMembershipPopoverLayout() {
+    guard showMembership else { return }
+    guard let layout = fittedMembershipPopover() else {
+      showMembership = false
+      return
+    }
+    if layout != membershipPopoverLayout {
+      membershipPopoverLayout = layout
+    }
+  }
+
+  private func membershipOption(_ asset: Asset) -> some View {
+    let platform = platformName(asset)
+    return Button {
+      guard !isAppLocked else { return }
+      asset.assign(to: group)
+      showMembership = false
+    } label: {
+      VStack(alignment: .leading, spacing: 4) {
+        Text(asset.name)
+        if let source = asset.assetGroup {
+          AssetGroupMembershipSourceDetails(platform: platform, groupName: source.name)
+        } else {
+          Text(platform)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .helpWhenUnlocked(platform)
         }
       }
-      .padding()
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .contentShape(Rectangle())
     }
-    .frame(width: 360, height: 280)
+    .buttonStyle(.plain)
   }
 
   @ViewBuilder
@@ -284,6 +429,55 @@ struct AssetGroupDetailView: View {
       try AssetGroupService.rename(group, to: name, in: context)
     } catch {
       renameError = error.localizedDescription
+    }
+  }
+}
+
+private struct MembershipPopoverAnchor: NSViewRepresentable {
+  let view: NSView
+
+  func makeNSView(context: Context) -> NSView { view }
+
+  func updateNSView(_ view: NSView, context: Context) {}
+}
+
+private struct MembershipPopoverPlacementReader: NSViewRepresentable {
+  let anchor: NSView
+  let onPlacement: (Edge?) -> Void
+
+  func makeNSView(context: Context) -> ReaderView { ReaderView() }
+
+  func updateNSView(_ view: ReaderView, context: Context) {
+    view.anchor = anchor
+    view.onPlacement = onPlacement
+    view.reportAfterLayout()
+  }
+
+  final class ReaderView: NSView {
+    weak var anchor: NSView?
+    var onPlacement: ((Edge?) -> Void)?
+
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      reportAfterLayout()
+    }
+
+    override func layout() {
+      super.layout()
+      reportAfterLayout()
+    }
+
+    func reportAfterLayout() {
+      DispatchQueue.main.async { [weak self] in
+        guard let self, let anchor, let anchorWindow = anchor.window, let window,
+          window !== anchorWindow, !bounds.isEmpty, !anchor.bounds.isEmpty
+        else { return }
+        let popover = window.convertToScreen(convert(bounds, to: nil))
+        let trigger = anchorWindow.convertToScreen(anchor.convert(anchor.bounds, to: nil))
+        onPlacement?(
+          AssetGroupMembershipPopoverLayout.actualArrowEdge(
+            popover: popover, trigger: trigger))
+      }
     }
   }
 }

@@ -41,6 +41,16 @@
         }
       }
     },
+    "Add Holdings" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新增持倉"
+          }
+        }
+      }
+    },
     "Add or Move Holdings" : {
       "localizations" : {
         "zh-Hant" : {
@@ -51,12 +61,12 @@
         }
       }
     },
-    "Adding, removing, or moving holdings recalculates the full history of each affected group." : {
+    "Adding a holding recalculates this group’s full history." : {
       "localizations" : {
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "新增、移除或移動持倉會重新計算各受影響群組的完整價值歷史。"
+            "value" : "加入持倉會重新計算此群組的完整價值歷史。"
           }
         }
       }
@@ -131,6 +141,26 @@
         }
       }
     },
+    "%@ · Currently in %@" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · 目前屬於 %@"
+          }
+        }
+      }
+    },
+    "Currently in %@" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目前屬於 %@"
+          }
+        }
+      }
+    },
     "Delete Asset Group" : {
       "localizations" : {
         "zh-Hant" : {
@@ -171,6 +201,16 @@
         }
       }
     },
+    "Holding action" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "持倉操作"
+          }
+        }
+      }
+    },
     "Latest Value" : {
       "localizations" : {
         "zh-Hant" : {
@@ -191,6 +231,26 @@
         }
       }
     },
+    "Move Holdings" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移動持倉"
+          }
+        }
+      }
+    },
+    "Moving a holding recalculates both groups’ full histories." : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移動持倉會重新計算兩個群組的完整價值歷史。"
+          }
+        }
+      }
+    },
     "New Asset Group" : {
       "localizations" : {
         "zh-Hant" : {
@@ -201,12 +261,32 @@
         }
       }
     },
+    "No holdings in other groups" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他群組沒有持倉"
+          }
+        }
+      }
+    },
     "No members" : {
       "localizations" : {
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "沒有成員"
+          }
+        }
+      }
+    },
+    "No ungrouped holdings" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沒有未分組的持倉"
           }
         }
       }
@@ -227,6 +307,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "從群組移除"
+          }
+        }
+      }
+    },
+    "Removing a holding recalculates this group’s full history." : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除持倉會重新計算此群組的完整價值歷史。"
           }
         }
       }

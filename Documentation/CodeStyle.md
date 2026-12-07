@@ -53,6 +53,8 @@ When a restore replaces a selected SwiftData object with a new instance, the par
 
 For a `Picker` with an optional selection, include an explicitly typed nil tag such as `.tag(Optional<Date>.none)`. See [`CategoryAllocationPieChart.swift`](../AssetFlow/Views/Charts/CategoryAllocationPieChart.swift) for an existing use.
 
+For in-pane and popover tabs, follow the [segmented tab style](UserInterfaceDesign.md#segmented-tabs).
+
 ### Lock-Aware Help and Hover
 
 Use `.helpWhenUnlocked()` for tooltip help text and `.onHoverWhenUnlocked()` or `.onContinuousHoverWhenUnlocked()` for hover callbacks. The modifiers in [`WhenUnlockedModifiers.swift`](../AssetFlow/Utilities/WhenUnlockedModifiers.swift) suppress help and send `false` or `.ended` for hover callbacks received while locked. Ordinary `.help()`, `.onHover()`, and `.onContinuousHover()` can expose content through the lock overlay. [`SecurityAndPrivacy.md`](SecurityAndPrivacy.md#app-lock-optional) describes the protection boundary.
