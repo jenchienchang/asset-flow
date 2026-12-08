@@ -126,11 +126,11 @@ final class AssetListViewModel {
         latestSnapshot: latestSnapshot, displayCurrency: currency, portfolioTotal: portfolioTotal)
       let namedGroups = try fetchModels(
         FetchDescriptor<AssetGroupRecord>(), from: fetcher, operation: "fetch asset groups")
-      let namedGroupRows = namedGroups.sorted {
+      let namedGroupRows = try namedGroups.sorted {
         $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
       }.map { group in
-        let latest = AssetGroupValuation.latest(
-          of: group, in: latestSnapshot, displayCurrency: currency)
+        let latest = try AssetGroupValuation.latest(
+          of: group, in: latestSnapshot, displayCurrency: currency, using: fetcher)
         let percentage: Decimal? =
           if case .value(let amount) = latest {
             CurrencyConversionService.portfolioShare(

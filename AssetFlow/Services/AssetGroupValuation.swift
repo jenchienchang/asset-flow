@@ -16,6 +16,7 @@
 //
 
 import Foundation
+import SwiftData
 
 enum AssetGroupMemberValue: Equatable {
   case omitted
@@ -58,14 +59,52 @@ struct AssetGroupHistoryEntry: Identifiable, ChartFilterable {
 
 enum AssetGroupValuation {
   static func latest(
+    of group: AssetGroupRecord, in snapshot: Snapshot?, displayCurrency: String,
+    using fetcher: any ModelFetching
+  ) throws -> AssetGroupLatestValue {
+    try latest(of: group, in: snapshot, displayCurrency: displayCurrency) { members, date in
+      let memberIDs = members.map(\.id)
+      let belongsToMember = #Predicate<SnapshotAssetValue> { record in
+        record.asset.flatMap { memberIDs.contains($0.id) } ?? false
+      }
+      let recordedByDate = #Predicate<SnapshotAssetValue> {
+        $0.snapshot.flatMap { $0.date <= date } ?? false
+      }
+      var descriptor = FetchDescriptor<SnapshotAssetValue>(
+        predicate: #Predicate { record in
+          belongsToMember.evaluate(record) && recordedByDate.evaluate(record)
+        })
+      descriptor.fetchLimit = 1
+      let matches = try fetchModels(
+        descriptor, from: fetcher, operation: "check asset group history")
+      return !matches.isEmpty
+    }
+  }
+
+  static func latest(
     of group: AssetGroupRecord, in snapshot: Snapshot?, displayCurrency: String
   ) -> AssetGroupLatestValue {
-    guard !(group.members ?? []).isEmpty else { return .empty }
-    guard let snapshot, let first = firstRecordedDate(of: group), first <= snapshot.date else {
-      return .noHistory
+    latest(of: group, in: snapshot, displayCurrency: displayCurrency) { members, date in
+      members.contains { member in
+        (member.snapshotAssetValues ?? []).contains { record in
+          record.snapshot.map { $0.date <= date } ?? false
+        }
+      }
     }
-    return value(of: group, in: snapshot, displayCurrency: displayCurrency)
-      .total.map(AssetGroupLatestValue.value) ?? .unavailable
+  }
+
+  private static func latest(
+    of group: AssetGroupRecord, in snapshot: Snapshot?, displayCurrency: String,
+    hasHistory: ([Asset], Date) throws -> Bool
+  ) rethrows -> AssetGroupLatestValue {
+    let members = group.members ?? []
+    guard !members.isEmpty else { return .empty }
+    guard let snapshot else { return .noHistory }
+    let valuation = value(of: group, in: snapshot, displayCurrency: displayCurrency)
+    if valuation.members.values.contains(where: { $0 != .omitted }) {
+      return valuation.total.map(AssetGroupLatestValue.value) ?? .unavailable
+    }
+    return try hasHistory(members, snapshot.date) ? .value(0) : .noHistory
   }
 
   static func history(

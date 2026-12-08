@@ -24,6 +24,59 @@ import Testing
 @Suite("Asset Group Valuation Tests")
 @MainActor
 struct AssetGroupValuationTests {
+  @Test("Latest group valuation only queries history when the snapshot omits all members")
+  func latestUsesBoundedHistoryLookup() throws {
+    let container = TestDataManager.createInMemoryContainer()
+    let context = container.mainContext
+    let fetcher = HistoryFetchSpy(context: context)
+    let group = AssetGroupRecord(name: "Index")
+    let current = Snapshot(date: Date())
+    let earlier = Snapshot(date: current.date.addingTimeInterval(-86_400))
+    let omitted = Snapshot(date: current.date.addingTimeInterval(86_400))
+    context.insert(group)
+    context.insert(current)
+    context.insert(earlier)
+    context.insert(omitted)
+    let member = addAsset(in: group, context: context)
+    let unrelated = addAsset(currency: "EUR", context: context)
+    record(0, for: member, in: current, context: context)
+    record(1, for: unrelated, in: earlier, context: context)
+    try context.save()
+
+    #expect(
+      try AssetGroupValuation.latest(of: group, in: current, displayCurrency: "USD", using: fetcher)
+        == .value(0))
+    #expect(fetcher.historyLimits.isEmpty)
+    member.currency = "EUR"
+    #expect(
+      try AssetGroupValuation.latest(of: group, in: current, displayCurrency: "USD", using: fetcher)
+        == .unavailable)
+    #expect(fetcher.historyLimits.isEmpty)
+    #expect(
+      try AssetGroupValuation.latest(of: group, in: earlier, displayCurrency: "USD", using: fetcher)
+        == .noHistory)
+    #expect(
+      try AssetGroupValuation.latest(of: group, in: omitted, displayCurrency: "USD", using: fetcher)
+        == .value(0))
+    #expect(fetcher.historyLimits == [1, 1])
+  }
+
+  private final class HistoryFetchSpy: ModelFetching {
+    let context: ModelContext
+    var historyLimits: [Int?] = []
+
+    init(context: ModelContext) {
+      self.context = context
+    }
+
+    func fetch<T: PersistentModel>(_ descriptor: FetchDescriptor<T>) throws -> [T] {
+      if T.self == SnapshotAssetValue.self {
+        historyLimits.append(descriptor.fetchLimit)
+      }
+      return try context.fetch(descriptor)
+    }
+  }
+
   @Test("Only group members contribute and rates belong to the snapshot date")
   func valuesAndContributions() throws {
     let container = TestDataManager.createInMemoryContainer()

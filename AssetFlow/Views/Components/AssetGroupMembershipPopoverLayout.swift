@@ -30,9 +30,10 @@ struct AssetGroupMembershipPopoverLayout: Equatable {
 
   func height(fitting contentHeight: CGFloat, otherTabHeight: CGFloat, placement: Edge?) -> CGFloat
   {
-    let sharedHeight = min(targetHeight, max(contentHeight, otherTabHeight))
+    let tallerTabHeight = max(contentHeight, otherTabHeight)
+    let sharedHeight = min(targetHeight, tallerTabHeight)
     switch placement {
-    case .top where arrowEdge == .top && sharedHeight <= spaceBelow:
+    case .top where arrowEdge == .top && tallerTabHeight <= spaceBelow:
       return min(targetHeight, contentHeight)
 
     case .top:

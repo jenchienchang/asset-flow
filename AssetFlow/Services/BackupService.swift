@@ -79,6 +79,11 @@ nonisolated enum BackupService {
         categoryID: asset.category?.id,
         currency: asset.currency)
     }
+    var memberIDsByGroup: [UUID: [UUID]] = [:]
+    for asset in assets {
+      guard let groupID = asset.assetGroup?.id else { continue }
+      memberIDsByGroup[groupID, default: []].append(asset.id)
+    }
     let snapshotRecords = snapshots.map { snapshot in
       BackupSnapshotRecord(
         id: snapshot.id, date: snapshot.date, createdAt: snapshot.createdAt)
@@ -126,7 +131,7 @@ nonisolated enum BackupService {
           assetCSVMappingData: $0.assetCSVMappingData)
       },
       assetGroups: assetGroups.map {
-        BackupAssetGroupRecord(id: $0.id, name: $0.name, memberIDs: ($0.members ?? []).map(\.id))
+        BackupAssetGroupRecord(id: $0.id, name: $0.name, memberIDs: memberIDsByGroup[$0.id] ?? [])
       },
       categories: categoryRecords,
       assets: assetRecords,

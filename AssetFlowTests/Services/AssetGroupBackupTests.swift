@@ -24,6 +24,38 @@ import Testing
 @Suite("Asset Group Backup Tests")
 @MainActor
 struct AssetGroupBackupTests {
+  @Test("Export omits memberships for holdings deleted before the context saves")
+  func roundTripWithPendingDeletion() async throws {
+    let source = TestDataManager.createInMemoryContainer()
+    let target = TestDataManager.createInMemoryContainer()
+    let context = source.mainContext
+    context.autosaveEnabled = false
+    let settings = SettingsService.createForTesting()
+    let directory = try makeDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let url = directory.appending(path: "pending-deletion.zip")
+    let group = AssetGroupRecord(name: "Index")
+    let deleted = Asset(name: "QQQ")
+    let kept = Asset(name: "VOO")
+    context.insert(group)
+    context.insert(deleted)
+    context.insert(kept)
+    deleted.assign(to: group)
+    kept.assign(to: group)
+    try context.save()
+    let groupID = group.id
+    let keptID = kept.id
+
+    context.delete(deleted)
+    try await BackupService.exportBackup(to: url, modelContext: context, settingsService: settings)
+    try await BackupService.restoreFromBackup(
+      at: url, modelContext: target.mainContext, settingsService: settings)
+
+    let assets = try target.mainContext.fetch(FetchDescriptor<Asset>())
+    #expect(assets.map(\.id) == [keptID])
+    #expect(assets.first?.assetGroup?.id == groupID)
+  }
+
   @Test("Backup replaces old groups and restores empty groups and membership by UUID")
   func roundTrip() async throws {
     let source = TestDataManager.createInMemoryContainer()

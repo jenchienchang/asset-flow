@@ -251,6 +251,7 @@ struct AssetGroupMembershipActionPickerTests {
     arguments: [
       (Edge.top, CGFloat(340), CGFloat(220), CGFloat(340)),
       (.top, 490, 220, 480),
+      (.top, 600, 480, 480),
       (.bottom, 340, 340, 340),
       (.leading, 340, 340, 340),
       (.trailing, 340, 340, 340),
