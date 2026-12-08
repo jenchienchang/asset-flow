@@ -57,6 +57,26 @@ extension BackupService {
         atomically: true, encoding: .utf8)
   }
 
+  nonisolated static func writeAssetGroupsCSV(
+    _ groups: [BackupAssetGroupRecord], to dir: URL
+  ) throws {
+    let groupLines =
+      [BackupCSV.AssetGroups.headers.joined(separator: ",")]
+      + groups.map {
+        csvLine([$0.id.uuidString, csvEscape($0.name)])
+      }
+    let membershipLines =
+      [BackupCSV.AssetGroupMemberships.headers.joined(separator: ",")]
+      + groups.flatMap { group in
+        group.memberIDs.map { csvLine([$0.uuidString, group.id.uuidString]) }
+      }
+    try groupLines.joined(separator: "\n").write(
+      to: dir.appending(path: BackupCSV.AssetGroups.fileName), atomically: true, encoding: .utf8)
+    try membershipLines.joined(separator: "\n").write(
+      to: dir.appending(path: BackupCSV.AssetGroupMemberships.fileName), atomically: true,
+      encoding: .utf8)
+  }
+
   nonisolated static func writeAssetsCSV(
     _ assets: [BackupAssetRecord], to dir: URL
   ) throws {

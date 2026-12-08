@@ -30,6 +30,19 @@ enum ChartTimeRange: String, CaseIterable, Identifiable {
 
   var id: String { rawValue }
 
+  func localizedLabel(in bundle: Bundle = .main) -> String {
+    switch self {
+    case .oneWeek: String(localized: "1W", bundle: bundle)
+    case .oneMonth: String(localized: "1M", bundle: bundle)
+    case .threeMonths: String(localized: "3M", bundle: bundle)
+    case .sixMonths: String(localized: "6M", bundle: bundle)
+    case .oneYear: String(localized: "1Y", bundle: bundle)
+    case .threeYears: String(localized: "3Y", bundle: bundle)
+    case .fiveYears: String(localized: "5Y", bundle: bundle)
+    case .all: String(localized: "All", bundle: bundle)
+    }
+  }
+
   /// Returns the start date for this range relative to a reference date,
   /// or nil for `.all` (no filtering).
   func startDate(from referenceDate: Date) -> Date? {

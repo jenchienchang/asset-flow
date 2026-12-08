@@ -51,6 +51,7 @@ nonisolated enum BackupService {
   ) throws -> BackupExportPayload {
     let platforms = try modelContext.fetch(FetchDescriptor<Platform>())
     let categories = try modelContext.fetch(FetchDescriptor<Category>())
+    let assetGroups = try modelContext.fetch(FetchDescriptor<AssetGroupRecord>())
     let assets = try modelContext.fetch(FetchDescriptor<Asset>())
     let snapshots = try modelContext.fetch(FetchDescriptor<Snapshot>())
     let assetValues = try modelContext.fetch(
@@ -77,6 +78,11 @@ nonisolated enum BackupService {
         platformID: asset.platformRecord?.id,
         categoryID: asset.category?.id,
         currency: asset.currency)
+    }
+    var memberIDsByGroup: [UUID: [UUID]] = [:]
+    for asset in assets {
+      guard let groupID = asset.assetGroup?.id else { continue }
+      memberIDsByGroup[groupID, default: []].append(asset.id)
     }
     let snapshotRecords = snapshots.map { snapshot in
       BackupSnapshotRecord(
@@ -124,6 +130,9 @@ nonisolated enum BackupService {
           id: $0.id, name: $0.name, displayOrder: $0.displayOrder,
           assetCSVMappingData: $0.assetCSVMappingData)
       },
+      assetGroups: assetGroups.map {
+        BackupAssetGroupRecord(id: $0.id, name: $0.name, memberIDs: memberIDsByGroup[$0.id] ?? [])
+      },
       categories: categoryRecords,
       assets: assetRecords,
       snapshots: snapshotRecords,
@@ -153,6 +162,7 @@ nonisolated enum BackupService {
       to: tempDir.appending(path: BackupCSV.manifestFileName))
     try writePlatformsCSV(payload.platforms, to: tempDir)
     try writeCategoriesCSV(payload.categories, to: tempDir)
+    try writeAssetGroupsCSV(payload.assetGroups, to: tempDir)
     try writeAssetsCSV(payload.assets, to: tempDir)
     try writeSnapshotsCSV(payload.snapshots, to: tempDir)
     try writeSnapshotAssetValuesCSV(payload.snapshotAssetValues, to: tempDir)
@@ -232,6 +242,8 @@ nonisolated enum BackupService {
         let assetIDMap = try restoreAssets(
           backup.assets, modelContext: modelContext,
           categoryIDMap: categoryIDMap, platformIDMap: platformIDMap)
+        try restoreAssetGroups(
+          backup.assetGroups, modelContext: modelContext, assetIDMap: assetIDMap)
         let snapshotIDMap = restoreSnapshots(
           backup.snapshots, modelContext: modelContext)
         try restoreSnapshotAssetValues(

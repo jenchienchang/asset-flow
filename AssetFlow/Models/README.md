@@ -26,6 +26,10 @@ Asset categorization with optional target allocation percentage.
 
 Persistent custodian identity with `id: UUID`, display `name`, unique `normalizedName`, and `displayOrder`. `PlatformService` owns normalized resolution and validated renames. `assets` is the inverse of `Asset.platformRecord` with `.deny` deletion. Empty platforms remain stored but hidden; a rename preserves identity and ordering. Optional `assetCSVMappingData: Data?` stores the validated Bulk Entry mapping for the platform and follows its identity through renames and periods without assets.
 
+### AssetGroupRecord
+
+A named group with a UUID and an inverse collection of member assets. A holding can belong to one group or be ungrouped. Assigning it to a different group moves it in one relationship update. See the [effective membership rules](../../Documentation/DataModel.md#assetgrouprecord) for reads during pending deletions. Deleting a group clears its membership and preserves the holdings and their snapshots.
+
 ### Asset
 
 Individual investment identified by normalized name and optional platform UUID.
@@ -48,6 +52,7 @@ Individual investment identified by normalized name and optional platform UUID.
 
 - Platform (optional parent, `.nullify`)
 - Category (optional parent, `.nullify`)
+- AssetGroupRecord (optional parent, `.nullify`)
 - SnapshotAssetValues (many children, `.deny` -- must delete values before deleting asset)
 
 ### Snapshot
@@ -120,6 +125,7 @@ An exchange-rate record is usable only when its base currency matches the config
 ```
 Platform (1:Many) -> Asset
 Category (1:Many) -> Asset
+AssetGroupRecord (1:Many) -> Asset
 Asset (Many:Many via SnapshotAssetValue) -> Snapshot
 Snapshot (1:Many) -> SnapshotAssetValue
 Snapshot (1:Many) -> CashFlowOperation
@@ -148,18 +154,18 @@ var marketValue: Double   // Never do this
 
 ### Schema Registration
 
-All models are registered via `SchemaV5` (versioned schema) in [`SchemaVersioning.swift`](SchemaVersioning.swift):
+All models are registered via `SchemaV6` (versioned schema) in [`SchemaVersioning.swift`](SchemaVersioning.swift):
 
 ```swift
 let schema = CurrentSchema.schema
-// SchemaV5.models includes: Category, Asset, Snapshot,
-// SnapshotAssetValue, CashFlowOperation, ExchangeRate, Platform
+// SchemaV6.models includes: Category, Asset, Snapshot,
+// SnapshotAssetValue, CashFlowOperation, ExchangeRate, Platform, AssetGroupRecord
 ```
 
 ### When Adding/Modifying Models
 
 1. Update the model file
-1. Register in `SchemaV5.models` ([`SchemaVersioning.swift`](SchemaVersioning.swift)) if new
+1. Register in `SchemaV6.models` ([`SchemaVersioning.swift`](SchemaVersioning.swift)) if new
 1. Update this README
 1. Update [`Documentation/DataModel.md`](../../Documentation/DataModel.md)
 1. Consider migration strategy if changing existing models
@@ -208,4 +214,4 @@ See the comprehensive [`Documentation/DataModel.md`](../../Documentation/DataMod
 
 ## Category Minimum Balances
 
-`minimumBalanceAmount: Decimal?` and `minimumBalanceCurrency: String?` must be jointly present or absent. Amounts are finite and nonnegative; zero is valid. Goals belong to categories and are independent of asset currency. Percentages can coexist with minimums. Effective targets/status are derived from current snapshot data and are not persisted. Use frozen historical definitions for migrations. Current application models belong to V5.
+`minimumBalanceAmount: Decimal?` and `minimumBalanceCurrency: String?` must be jointly present or absent. Amounts are finite and nonnegative; zero is valid. Goals belong to categories and are independent of asset currency. Percentages can coexist with minimums. Effective targets/status are derived from current snapshot data and are not persisted. Use frozen historical definitions for migrations. Current application models belong to V6.

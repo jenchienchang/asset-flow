@@ -25,6 +25,29 @@ import Testing
 @MainActor
 struct ModelQueryRevisionTests {
 
+  @Test("Group revisions track renames, moves, and deletion")
+  func assetGroupChanges() {
+    let container = TestDataManager.createInMemoryContainer()
+    let context = container.mainContext
+    let first = AssetGroupRecord(name: "Index")
+    let second = AssetGroupRecord(name: "Other")
+    let asset = Asset(name: "VOO")
+    context.insert(first)
+    context.insert(second)
+    context.insert(asset)
+    asset.assign(to: first)
+
+    let initial = ModelQueryRevision(assetGroups: [first, second])
+    first.name = "Index funds"
+    let renamed = ModelQueryRevision(assetGroups: [first, second])
+    #expect(renamed != initial)
+    asset.assign(to: second)
+    let moved = ModelQueryRevision(assetGroups: [first, second])
+    #expect(moved != renamed)
+    #expect(ModelQueryRevision(assetGroups: [second]) != moved)
+    withExtendedLifetime(container) {}
+  }
+
   @Test("Revision changes when each queried model's data changes")
   func revisionTracksModelPropertyChanges() {
     let container = TestDataManager.createInMemoryContainer()

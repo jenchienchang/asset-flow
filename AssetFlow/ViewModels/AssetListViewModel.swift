@@ -50,6 +50,15 @@ struct AssetGroup: Identifiable {
   let assets: [AssetRowData]
 }
 
+struct AssetGroupRow: Identifiable {
+  var id: UUID { group.id }
+  let group: AssetGroupRecord
+  let latest: AssetGroupLatestValue
+  let currency: String
+  let categoryName: String?
+  let portfolioPercentage: Decimal?
+}
+
 /// ViewModel for the Assets list screen.
 ///
 /// Manages asset listing with grouping (by platform or category),
@@ -66,6 +75,7 @@ final class AssetListViewModel {
 
   var groupingMode: AssetGroupingMode = .byPlatform
   var groups: [AssetGroup] = []
+  var assetGroups: [AssetGroupRow] = []
   var loadState: DataLoadState = .idle
 
   /// Whether the most recent load hid at least one stale asset due to the
@@ -107,10 +117,37 @@ final class AssetListViewModel {
     do {
       let allAssets = try fetchAllAssets()
       let latestSnapshot = try SnapshotSummaryService.fetchLatestSnapshot(using: fetcher)
-      let latestValues = buildLatestValueLookup(latestSnapshot: latestSnapshot)
+      let currency = settingsService.mainCurrency
+      let portfolioTotal = latestSnapshot.flatMap {
+        CurrencyConversionService.totalValue(
+          for: $0, displayCurrency: currency, exchangeRate: $0.exchangeRate)
+      }
+      let latestValues = buildLatestValueLookup(
+        latestSnapshot: latestSnapshot, displayCurrency: currency, portfolioTotal: portfolioTotal)
+      let namedGroups = try fetchModels(
+        FetchDescriptor<AssetGroupRecord>(), from: fetcher, operation: "fetch asset groups")
+      let namedGroupRows = try namedGroups.sorted {
+        $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+      }.map { group in
+        let latest = try AssetGroupValuation.latest(
+          of: group, in: latestSnapshot, displayCurrency: currency, using: fetcher)
+        let percentage: Decimal? =
+          if case .value(let amount) = latest {
+            CurrencyConversionService.portfolioShare(
+              convertedValue: amount, convertedTotal: portfolioTotal)
+          } else {
+            nil
+          }
+        return AssetGroupRow(
+          group: group, latest: latest, currency: currency,
+          categoryName: sharedCategoryName(for: group), portfolioPercentage: percentage)
+      }
 
       // Build row data for each asset
-      let allRows = allAssets.map { asset in
+      let standaloneAssets =
+        settingsService.hideGroupedAssets
+        ? allAssets.filter { $0.effectiveAssetGroup == nil } : allAssets
+      let allRows = standaloneAssets.map { asset in
         let values = latestValues[asset.id]
         return AssetRowData(
           asset: asset,
@@ -129,12 +166,17 @@ final class AssetListViewModel {
       refresh.publish {
         self.hasHiddenStaleAssets = hidden
         self.groups = loadedGroups
+        self.assetGroups = namedGroupRows
         self.loadState = .loaded
       }
     } catch {
       let message = error.localizedDescription
       refresh.publish { self.loadState = .failed(message) }
     }
+  }
+
+  func createAssetGroup(name: String) throws -> AssetGroupRecord {
+    try AssetGroupService.create(name: name, in: modelContext)
   }
 
   // MARK: - Deletion
@@ -158,23 +200,28 @@ final class AssetListViewModel {
     return try fetchModels(descriptor, from: fetcher, operation: "fetch assets")
   }
 
+  private func sharedCategoryName(for group: AssetGroupRecord) -> String? {
+    let members = group.effectiveMembers
+    guard
+      let category = members.first?.category,
+      members.dropFirst().allSatisfy({ $0.category?.id == category.id })
+    else { return nil }
+    return category.name
+  }
+
   /// Looks up native values and shares of the full snapshot total by asset ID.
   private func buildLatestValueLookup(
-    latestSnapshot: Snapshot?
+    latestSnapshot: Snapshot?, displayCurrency: String, portfolioTotal: Decimal?
   ) -> [UUID: (nativeValue: Decimal, portfolioPercentage: Decimal?)] {
     guard let latestSnapshot else { return [:] }
-
-    let displayCurrency = settingsService.mainCurrency
-    let exchangeRate = latestSnapshot.exchangeRate
-    let total = CurrencyConversionService.totalValue(
-      for: latestSnapshot, displayCurrency: displayCurrency, exchangeRate: exchangeRate)
 
     var lookup: [UUID: (nativeValue: Decimal, portfolioPercentage: Decimal?)] = [:]
     for assetValue in latestSnapshot.assetValues ?? [] {
       guard let asset = assetValue.asset else { continue }
       let nativeValue = assetValue.marketValue
       let portfolioPercentage = CurrencyConversionService.portfolioShare(
-        for: assetValue, in: latestSnapshot, displayCurrency: displayCurrency, convertedTotal: total
+        for: assetValue, in: latestSnapshot, displayCurrency: displayCurrency,
+        convertedTotal: portfolioTotal
       )
       lookup[asset.id] = (nativeValue, portfolioPercentage)
     }

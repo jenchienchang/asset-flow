@@ -58,7 +58,9 @@ enum BackupFormatVersion: Int, CaseIterable, Sendable {
   case v5 = 5
   case v6 = 6
 
-  nonisolated static let current = BackupFormatVersion.v6
+  case v7 = 7
+
+  nonisolated static let current = BackupFormatVersion.v7
 
   nonisolated var hasPlatformRecords: Bool { rawValue >= Self.v5.rawValue }
 }
@@ -159,6 +161,7 @@ enum BackupError: LocalizedError, Sendable {
 struct ValidatedBackup: Sendable {
   let manifest: BackupManifest
   let platforms: [BackupPlatformRecord]
+  let assetGroups: [BackupAssetGroupRecord]
   let categories: [BackupCategoryRecord]
   let assets: [BackupAssetRecord]
   let snapshots: [BackupSnapshotRecord]
@@ -172,6 +175,7 @@ struct ValidatedBackup: Sendable {
 struct BackupExportPayload: Sendable {
   let manifest: BackupManifest
   let platforms: [BackupPlatformRecord]
+  let assetGroups: [BackupAssetGroupRecord]
   let categories: [BackupCategoryRecord]
   let assets: [BackupAssetRecord]
   let snapshots: [BackupSnapshotRecord]
@@ -195,6 +199,12 @@ struct BackupPlatformRecord: Sendable {
   let name: String
   let displayOrder: Int
   let assetCSVMappingData: Data?
+}
+
+struct BackupAssetGroupRecord: Sendable {
+  let id: UUID
+  let name: String
+  let memberIDs: [UUID]
 }
 
 struct BackupAssetRecord: Sendable {
@@ -266,6 +276,16 @@ enum BackupCSV {
     nonisolated static let headers = v5Headers + ["assetCSVMappingBase64"]
   }
 
+  enum AssetGroups {
+    nonisolated static let fileName = "asset_groups.csv"
+    nonisolated static let headers = ["id", "name"]
+  }
+
+  enum AssetGroupMemberships {
+    nonisolated static let fileName = "asset_group_memberships.csv"
+    nonisolated static let headers = ["assetID", "groupID"]
+  }
+
   enum Assets {
     nonisolated static let fileName = "assets.csv"
     nonisolated static let headers = ["id", "name", "platformID", "categoryID", "currency"]
@@ -312,8 +332,9 @@ enum BackupCSV {
     Settings.fileName,
   ]
 
-  /// Current required files; older versions predate platforms.csv.
-  nonisolated static let allCSVFileNames = commonCSVFileNames + [Platforms.fileName]
+  nonisolated static let v6CSVFileNames = commonCSVFileNames + [Platforms.fileName]
+  nonisolated static let allCSVFileNames =
+    v6CSVFileNames + [AssetGroups.fileName, AssetGroupMemberships.fileName]
 
   /// CSV files that are optional (may not exist in older backups).
   nonisolated static let optionalCSVFileNames = [

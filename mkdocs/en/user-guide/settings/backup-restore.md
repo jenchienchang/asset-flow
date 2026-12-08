@@ -41,7 +41,7 @@ A backup file contains everything in your portfolio:
 
 ## Minimums in backups
 
-Backup format v6 preserves saved asset CSV mappings, platform identity and ordering, and category minimums at full precision. Versions 1–5 remain restorable. Versions 1–5 restore without saved mappings, and versions 1–3 also restore without minimum goals. Invalid archives are rejected before replacing your data; structurally valid goals may still be financially infeasible.
+Backup format v7 preserves asset groups and their members, saved asset CSV mappings, platform identity and ordering, and category minimums at full precision. Versions 1–6 remain restorable and restore holdings without group memberships. Versions 1–5 restore without saved mappings, and versions 1–3 also restore without minimum goals. Invalid archives are rejected before replacing your data; structurally valid goals may still be financially infeasible.
 
 ## See also
 

@@ -53,10 +53,7 @@ enum SnapshotSummaryService {
   }
 
   static func fetchLatestSnapshot(using fetcher: any ModelFetching) throws -> Snapshot? {
-    var descriptor = FetchDescriptor<Snapshot>(
-      sortBy: [SortDescriptor(\.date, order: .reverse)])
-    descriptor.fetchLimit = 1
-    return try fetchModels(descriptor, from: fetcher, operation: "fetch latest snapshot").first
+    try fetchNewestSnapshot(matching: nil, using: fetcher, operation: "fetch latest snapshot")
   }
 
   static func fetchLatestSnapshot(modelContext: ModelContext) throws -> Snapshot? {
@@ -80,14 +77,9 @@ enum SnapshotSummaryService {
     before date: Date,
     using fetcher: any ModelFetching
   ) throws -> Snapshot? {
-    var descriptor = FetchDescriptor<Snapshot>(
-      predicate: #Predicate { $0.date < date },
-      sortBy: [SortDescriptor(\.date, order: .reverse)]
-    )
-    descriptor.fetchLimit = 1
-    return try fetchModels(
-      descriptor, from: fetcher, operation: "fetch latest snapshot before date"
-    ).first
+    try fetchNewestSnapshot(
+      matching: #Predicate { $0.date < date }, using: fetcher,
+      operation: "fetch latest snapshot before date")
   }
 
   static func fetchLatestSnapshot(
@@ -96,6 +88,17 @@ enum SnapshotSummaryService {
   ) throws -> Snapshot? {
     try fetchLatestSnapshot(
       before: date, using: ModelContextFetcher(modelContext: modelContext))
+  }
+
+  private static func fetchNewestSnapshot(
+    matching predicate: Predicate<Snapshot>?, using fetcher: any ModelFetching, operation: String
+  ) throws -> Snapshot? {
+    var descriptor = FetchDescriptor<Snapshot>(
+      predicate: predicate, sortBy: [SortDescriptor(\.date, order: .reverse)])
+    // SwiftData may apply the limit before dropping pending deletions.
+    descriptor.fetchLimit = 1 + fetcher.pendingDeletionCount(for: Snapshot.self)
+    return try fetchModels(descriptor, from: fetcher, operation: operation)
+      .first(where: { !$0.isDeleted })
   }
 
   static func makeSummaries(

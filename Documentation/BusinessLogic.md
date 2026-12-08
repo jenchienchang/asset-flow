@@ -10,7 +10,7 @@ A snapshot contains only asset values and external cash flows recorded for its d
 
 An asset's import identity is its name and platform after trimming outer whitespace, collapsing repeated internal spaces, and comparing without case. Platform text first resolves to a stable platform identity; saved assets match by normalized asset name and that identity, with a separate scope for no platform. A matching asset record is reused across snapshots. Importing a different name or platform creates another asset; editing an existing asset's identity changes the same record across its history and must not collide with another asset. An asset may be deleted only when no snapshot values refer to it. Removing an asset from one snapshot removes that recorded value, not the asset record.
 
-An asset is **stale** when it has no entry in the latest snapshot. A latest value of zero is present and is not stale. The asset-list visibility control and its persistence belong in [`UserInterfaceDesign.md`](UserInterfaceDesign.md#assets-screen).
+The latest snapshot is the newest surviving snapshot, including while deletions are pending. An asset is **stale** when it has no entry in the latest snapshot. A latest value of zero is present and is not stale. The asset-list visibility control and its persistence belong in [`UserInterfaceDesign.md`](UserInterfaceDesign.md#assets-screen).
 
 Platforms have stable identity and a unique normalized name. Renaming one changes its shared label across all snapshots, preserves assignments and ordering, and updates matching default import text. Assets without a platform have no platform relationship. Empty platforms remain stored but hidden; reusing their name restores the same identity. Referenced platforms cannot be deleted, and normalization conflicts during legacy migration never imply asset merging.
 
@@ -49,6 +49,12 @@ A missing rate disables the affected converted result, not unrelated metrics. Th
 An asset's share at a snapshot is its converted value divided by that snapshot's full converted portfolio total, expressed as a percentage. The Assets list uses the latest snapshot. Asset detail evaluates the share from the asset's first saved balance onward. Grouping and filtering the Assets list have no effect on the denominator.
 
 The asset share chart plots 0% for an omitted asset when the converted portfolio total is available, finite, and positive. A recorded zero yields 0% when that same total is usable and the required asset exchange rates are available. Shares are unavailable when the converted total is zero, negative, or non-finite, a required rate is unavailable, or the share calculation produces a non-finite result. Signed asset values can yield shares below 0% or above 100% when the total is positive.
+
+### Asset Group Valuation
+
+For a given snapshot, sum the current members’ recorded values in the display currency using that snapshot’s rates. An omitted member contributes zero, while an explicit zero remains a recorded value. A deleted balance counts as omitted as soon as it is removed, including before autosave. An unavailable conversion for any member makes the total unavailable. Rates needed only by holdings outside the group do not affect the group total.
+
+The Assets list shows a group’s share of the full portfolio at the latest snapshot. Divide the available group total by the full converted portfolio total and express the result as a percentage. The same availability rules for the portfolio denominator apply as for individual assets. A member’s contribution in group detail is its converted value divided by the group total, expressed as a percentage. Contributions are unavailable when the group total is zero or unavailable. If any current member has a saved value, group history evaluates current membership at every portfolio snapshot. Removing or moving the earliest recorded holding changes the earlier totals while keeping those dates visible if the group still has recorded history. [AssetGroupValuation.swift](../AssetFlow/Services/AssetGroupValuation.swift) implements these calculations.
 
 ### Category Allocation
 

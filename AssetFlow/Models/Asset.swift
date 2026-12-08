@@ -35,6 +35,9 @@ final class Asset {
   @Relationship(deleteRule: .nullify)
   var category: Category?
 
+  @Relationship(deleteRule: .nullify)
+  private(set) var assetGroup: AssetGroupRecord?
+
   @Relationship(deleteRule: .deny, inverse: \SnapshotAssetValue.asset)
   var snapshotAssetValues: [SnapshotAssetValue]?
 
@@ -56,6 +59,15 @@ final class Asset {
     self.name = name
     self.platformRecord = platform
     self.identityKey = AssetIdentity.key(name: name, platformID: platform?.id)
+  }
+
+  func assign(to group: AssetGroupRecord?) {
+    assetGroup = group
+  }
+
+  var effectiveAssetGroup: AssetGroupRecord? {
+    guard !isDeleted, let assetGroup, !assetGroup.isDeleted else { return nil }
+    return assetGroup
   }
 
   /// Normalized identity for case-insensitive matching.

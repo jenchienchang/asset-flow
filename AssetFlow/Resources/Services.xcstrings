@@ -1,6 +1,26 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Asset group ID was not found." : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "找不到資產群組識別碼。"
+          }
+        }
+      }
+    },
+    "Expected a nonempty, unique asset group name." : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "資產群組名稱不可為空白，且不得重複。"
+          }
+        }
+      }
+    },
     "Expected a valid saved asset CSV mapping." : {
       "localizations" : {
         "zh-Hant" : {
@@ -293,6 +313,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "預期為已編碼的匯率字典。"
+          }
+        }
+      }
+    },
+    "Expected an existing asset with one group membership." : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "必須指定現有資產，且每項資產只能屬於一個群組。"
           }
         }
       }
@@ -776,6 +806,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "加引號的欄位未正確結束。"
+          }
+        }
+      }
+    },
+    "Validated asset group member was not available during insertion." : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "還原時找不到已驗證的資產群組成員。"
           }
         }
       }

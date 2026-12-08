@@ -372,6 +372,9 @@ class SnapshotDetailViewModel {
 
   /// Removes a SnapshotAssetValue from the snapshot. The Asset record is preserved.
   func removeAsset(_ sav: SnapshotAssetValue) {
+    // Clear the inverse relationships immediately so readers update before autosave.
+    sav.snapshot = nil
+    sav.asset = nil
     modelContext.delete(sav)
   }
 

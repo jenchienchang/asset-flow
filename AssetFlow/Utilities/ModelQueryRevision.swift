@@ -38,6 +38,13 @@ struct ModelQueryRevision: Equatable {
     let categoryID: UUID?
   }
 
+  private struct AssetGroupRevision: Equatable {
+    let persistenceID: PersistentIdentifier
+    let id: UUID
+    let name: String
+    let memberIDs: [UUID]
+  }
+
   private struct CategoryRevision: Equatable {
     let persistenceID: PersistentIdentifier
     let id: UUID
@@ -85,6 +92,7 @@ struct ModelQueryRevision: Equatable {
   private let snapshots: [SnapshotRevision]
   private let assets: [AssetRevision]
   private let categories: [CategoryRevision]
+  private let assetGroups: [AssetGroupRevision]
   private let snapshotAssetValues: [SnapshotAssetValueRevision]
   private let cashFlowOperations: [CashFlowOperationRevision]
   private let exchangeRates: [ExchangeRateRevision]
@@ -94,6 +102,7 @@ struct ModelQueryRevision: Equatable {
     assets: [Asset] = [],
     platforms: [Platform] = [],
     categories: [Category] = [],
+    assetGroups: [AssetGroupRecord] = [],
     snapshotAssetValues: [SnapshotAssetValue] = [],
     cashFlowOperations: [CashFlowOperation] = [],
     exchangeRates: [ExchangeRate] = []
@@ -119,6 +128,11 @@ struct ModelQueryRevision: Equatable {
         platform: $0.platform,
         currency: $0.currency,
         categoryID: $0.category?.id)
+    }
+    self.assetGroups = assetGroups.map {
+      AssetGroupRevision(
+        persistenceID: $0.persistentModelID, id: $0.id, name: $0.name,
+        memberIDs: $0.effectiveMembers.map(\.id).sorted { $0.uuidString < $1.uuidString })
     }
     self.categories = categories.map {
       CategoryRevision(

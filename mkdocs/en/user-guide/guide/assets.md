@@ -29,6 +29,12 @@ The toolbar includes a **Hide Stale Assets** toggle button (eye-with-slash icon)
 
     A "stale" asset is one with no value in the latest snapshot. Its row would otherwise show an em dash (—) where the value normally appears.
 
+## Asset Groups
+
+Choose **New Asset Group** from the Assets toolbar and give it a name. Open the group from **Asset Groups** and use **Add or Move Holdings** to select existing holdings. Use the **Add Holdings** tab to add an ungrouped holding, or the **Move Holdings** tab to move one from another group. Each row shows its platform, and move rows also show the current group. Use the remove button on a member row to make that holding ungrouped.
+
+The group row shows its latest value and its share of the full portfolio when available. Group detail shows each member’s contribution and a value history chart and table in your display currency. Changes to membership recalculate the full history. Toggle **Hide Grouped Assets** to hide standalone rows for group members. Group rows stay visible, including empty groups. You can rename or delete a group from **Edit Group**. Deleting a group preserves its holdings and their snapshot history.
+
 ## Asset Detail
 
 Select an asset to see its full detail on the right side.

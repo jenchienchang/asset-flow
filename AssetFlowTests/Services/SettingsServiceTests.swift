@@ -129,6 +129,20 @@ struct SettingsServiceTests {
 
   // MARK: - Hide Stale Assets
 
+  @Test("Hide Grouped Assets defaults to off and persists independently of Hide Stale Assets")
+  func hideGroupedAssetsPersists() throws {
+    let suite = "com.assetflow.testing.asset-group-filter.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    let writer = SettingsService.createForTesting(userDefaults: defaults)
+    #expect(!writer.hideGroupedAssets)
+    writer.hideGroupedAssets = true
+    let reader = SettingsService.createForTesting(userDefaults: defaults)
+    #expect(reader.hideGroupedAssets)
+    #expect(reader.hideStaleAssets)
+  }
+
   @Test("hideStaleAssets defaults to true when storage is empty")
   func hideStaleAssets_defaultsToTrueWhenUnset() {
     let service = SettingsService.createForTesting()

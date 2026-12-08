@@ -45,6 +45,11 @@ enum PersistenceError: LocalizedError {
 @MainActor
 protocol ModelFetching {
   func fetch<T>(_ descriptor: FetchDescriptor<T>) throws -> [T] where T: PersistentModel
+  func pendingDeletionCount<T: PersistentModel>(for type: T.Type) -> Int
+}
+
+extension ModelFetching {
+  func pendingDeletionCount<T: PersistentModel>(for type: T.Type) -> Int { 0 }
 }
 
 /// Production adapter for SwiftData model-context fetches.
@@ -54,6 +59,10 @@ struct ModelContextFetcher: ModelFetching {
 
   func fetch<T>(_ descriptor: FetchDescriptor<T>) throws -> [T] where T: PersistentModel {
     try modelContext.fetch(descriptor)
+  }
+
+  func pendingDeletionCount<T: PersistentModel>(for type: T.Type) -> Int {
+    modelContext.deletedModelsArray.count(where: { $0 is T })
   }
 }
 
