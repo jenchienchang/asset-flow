@@ -58,7 +58,7 @@ struct AssetListView: View {
   @State private var groupError: String?
   @Query private var assets: [Asset]
   @Query private var snapshots: [Snapshot]
-  @Environment(\.isAppLocked) private var isAppLocked
+  @AppLocked private var isAppLocked
 
   @State private var showDeleteError = false
   @State private var deleteErrorMessage = ""
@@ -93,6 +93,7 @@ struct AssetListView: View {
     .toolbar {
       ToolbarItem(placement: .automatic) {
         Button {
+          guard !isAppLocked else { return }
           groupName = ""
           showCreateGroup = true
         } label: {
@@ -162,14 +163,20 @@ struct AssetListView: View {
         groupError = nil
       }
     }
-    .alert("New Asset Group", isPresented: $showCreateGroup) {
+    .alert(
+      "New Asset Group",
+      isPresented: LockedPresentationPolicy.dismiss.binding(
+        for: $showCreateGroup, isLocked: { isAppLocked })
+    ) {
       TextField("Name", text: $groupName)
       Button("Cancel", role: .cancel) {}
       Button("Create") { createGroup() }
     }
     .alert(
       "Cannot Create Asset Group",
-      isPresented: Binding(get: { groupError != nil }, set: { if !$0 { groupError = nil } })
+      isPresented: LockedPresentationPolicy.dismiss.binding(
+        for: Binding(get: { groupError != nil }, set: { if !$0 { groupError = nil } }),
+        isLocked: { isAppLocked })
     ) {
       Button("OK") {}
     } message: {

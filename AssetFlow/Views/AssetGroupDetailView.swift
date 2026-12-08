@@ -47,7 +47,7 @@ struct AssetGroupDetailView: View {
   let onDelete: () -> Void
 
   @Environment(\.modelContext) private var context
-  @Environment(\.isAppLocked) private var isAppLocked
+  @AppLocked private var isAppLocked
   @Environment(\.locale) private var locale
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Query(sort: \Snapshot.date) private var snapshots: [Snapshot]
@@ -84,21 +84,31 @@ struct AssetGroupDetailView: View {
         renameError = nil
       }
     }
-    .alert("Rename Asset Group", isPresented: $showRename) {
+    .alert(
+      "Rename Asset Group",
+      isPresented: LockedPresentationPolicy.dismiss.binding(
+        for: $showRename, isLocked: { isAppLocked })
+    ) {
       TextField("Name", text: $name)
       Button("Cancel", role: .cancel) {}
       Button("Save") { rename() }
     }
     .alert(
       "Cannot Rename Asset Group",
-      isPresented: Binding(get: { renameError != nil }, set: { if !$0 { renameError = nil } })
+      isPresented: LockedPresentationPolicy.dismiss.binding(
+        for: Binding(get: { renameError != nil }, set: { if !$0 { renameError = nil } }),
+        isLocked: { isAppLocked })
     ) {
       Button("OK") {}
     } message: {
       Text(renameError ?? "")
     }
-    .confirmationDialog("Delete Asset Group?", isPresented: $showDelete, titleVisibility: .visible)
-    {
+    .confirmationDialog(
+      "Delete Asset Group?",
+      isPresented: LockedPresentationPolicy.dismiss.binding(
+        for: $showDelete, isLocked: { isAppLocked }),
+      titleVisibility: .visible
+    ) {
       Button("Delete Asset Group", role: .destructive) {
         guard !isAppLocked else { return }
         onDelete()
@@ -119,10 +129,14 @@ struct AssetGroupDetailView: View {
       Spacer()
       Menu("Edit Group") {
         Button("Rename Asset Group") {
+          guard !isAppLocked else { return }
           name = group.name
           showRename = true
         }
-        Button("Delete Asset Group", role: .destructive) { showDelete = true }
+        Button("Delete Asset Group", role: .destructive) {
+          guard !isAppLocked else { return }
+          showDelete = true
+        }
       }
       .disabled(isAppLocked)
     }
@@ -193,8 +207,9 @@ struct AssetGroupDetailView: View {
 
   private func membershipPickerButton(_ candidates: [Asset]) -> some View {
     Button("Add or Move Holdings") {
+      guard !isAppLocked else { return }
       membershipAction = candidates.contains { $0.assetGroup == nil } ? .add : .move
-      minimumMembershipHeight = measuredMembershipHeight(candidates)
+      minimumMembershipHeight = measuredMinimumMembershipHeight()
       guard let layout = fittedMembershipPopover() else { return }
       membershipTabHeights = (
         measuredMembershipHeight(candidates, action: .add),
@@ -221,10 +236,8 @@ struct AssetGroupDetailView: View {
       refreshMembershipPopoverLayout()
     }
     .popover(
-      isPresented: Binding(
-        get: { showMembership && !isAppLocked },
-        set: { showMembership = $0 }
-      ),
+      isPresented: LockedPresentationPolicy.dismiss.binding(
+        for: $showMembership, isLocked: { isAppLocked }),
       arrowEdge: membershipPopoverLayout?.arrowEdge ?? .top
     ) {
       if let layout = membershipPopoverLayout {
@@ -248,9 +261,14 @@ struct AssetGroupDetailView: View {
     .disabled(isAppLocked || candidates.isEmpty)
   }
 
-  private func membershipPicker(
+  enum MembershipMeasurement {
+    case minimum
+    case content
+  }
+
+  func membershipPicker(
     _ candidates: [Asset], selection: Binding<AssetGroupMembershipActionPicker.Action>,
-    measurementRowLimit: Int? = nil
+    measurement: MembershipMeasurement? = nil
   ) -> some View {
     let action = selection.wrappedValue
     let moving = action == .move
@@ -267,12 +285,18 @@ struct AssetGroupDetailView: View {
         .padding()
 
       Divider()
-      if let measurementRowLimit {
-        membershipPickerRows(holdings.prefix(measurementRowLimit), emptyMessage: emptyMessage)
-      } else {
+      switch measurement {
+      case .minimum:
+        Color.clear.frame(height: 64)
+
+      case .content:
+        membershipPickerRows(holdings[...], emptyMessage: emptyMessage)
+
+      case nil:
         ScrollView {
           membershipPickerRows(holdings[...], emptyMessage: emptyMessage)
         }
+        .scrollIndicators(.visible)
         .id(action)
       }
 
@@ -302,19 +326,20 @@ struct AssetGroupDetailView: View {
     .padding()
   }
 
-  private func measuredMembershipHeight(_ candidates: [Asset]) -> CGFloat {
-    // Reserve room for the tabs, notice, and the first row in either tab.
+  private func measuredMinimumMembershipHeight() -> CGFloat {
+    // Measure both notices with a usable list viewport independent of holding names.
     [AssetGroupMembershipActionPicker.Action.add, .move].map { action in
-      measuredMembershipHeight(candidates, action: action, rowLimit: 1)
+      measuredMembershipHeight([], action: action, measurement: .minimum)
     }.reduce(0, max)
   }
 
   private func measuredMembershipHeight(
-    _ candidates: [Asset], action: AssetGroupMembershipActionPicker.Action, rowLimit: Int = .max
+    _ candidates: [Asset], action: AssetGroupMembershipActionPicker.Action,
+    measurement: MembershipMeasurement = .content
   ) -> CGFloat {
     let host = NSHostingView(
       rootView: membershipPicker(
-        candidates, selection: .constant(action), measurementRowLimit: rowLimit
+        candidates, selection: .constant(action), measurement: measurement
       )
       .fixedSize(horizontal: false, vertical: true)
       .environment(\.locale, locale)

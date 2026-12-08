@@ -25,6 +25,46 @@ import Testing
 @Suite("Asset Group Membership Action Picker Tests")
 @MainActor
 struct AssetGroupMembershipActionPickerTests {
+  @Test("A wrapped move row can scroll without raising the picker’s minimum height")
+  func tallMoveRowDoesNotBlockOpening() throws {
+    let container = TestDataManager.createInMemoryContainer()
+    let context = container.mainContext
+    let group = AssetGroupRecord(name: "Target")
+    let source = AssetGroupRecord(name: "Source")
+    let platform = Platform(name: "Broker")
+    let asset = Asset(name: "QQQ", platform: platform)
+    context.insert(group)
+    context.insert(source)
+    context.insert(platform)
+    context.insert(asset)
+    asset.assign(to: source)
+    try context.save()
+
+    let detail = AssetGroupDetailView(group: group, onOpenAsset: { _ in }, onDelete: {})
+    let compactMinimum = NSHostingView(
+      rootView: detail.membershipPicker([asset], selection: .constant(.move), measurement: .minimum)
+    ).fittingSize.height
+
+    source.name = String(repeating: "Long source group name ", count: 40)
+    let wrappedMinimum = NSHostingView(
+      rootView: detail.membershipPicker([asset], selection: .constant(.move), measurement: .minimum)
+    ).fittingSize.height
+    let wrappedContent = NSHostingView(
+      rootView: detail.membershipPicker([asset], selection: .constant(.move), measurement: .content)
+    ).fittingSize.height
+
+    let screen = CGRect(x: 0, y: 0, width: 1200, height: (compactMinimum + 32) * 2 + 24)
+    let window = CGRect(x: 0, y: 0, width: 900, height: 600)
+    let trigger = CGRect(x: 300, y: screen.midY - 12, width: 130, height: 24)
+    let layout = AssetGroupMembershipPopoverLayout.fitting(
+      trigger: trigger, window: window, visibleScreen: screen, minimumHeight: wrappedMinimum)
+
+    #expect(wrappedMinimum == compactMinimum)
+    #expect(wrappedContent > compactMinimum + 16)
+    #expect(layout != nil)
+    withExtendedLifetime(container) {}
+  }
+
   @Test(
     "Each tab prioritizes exact group and member name matches equally", arguments: [false, true])
   func prioritizesMatchingNames(moving: Bool) throws {
