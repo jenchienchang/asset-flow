@@ -69,6 +69,49 @@ struct AssetListViewModelTests {
     withExtendedLifetime(container) {}
   }
 
+  @Test("Deleting the newest snapshots updates the group row before autosave")
+  func groupUsesNewestSurvivingSnapshot() throws {
+    let container = TestDataManager.createInMemoryContainer()
+    let context = container.mainContext
+    context.autosaveEnabled = false
+    let group = AssetGroupRecord(name: "Index")
+    let asset = Asset(name: "QQQ")
+    context.insert(group)
+    context.insert(asset)
+    asset.assign(to: group)
+
+    let oldest = Snapshot(date: Date(timeIntervalSince1970: 86_400))
+    let middle = Snapshot(date: oldest.date.addingTimeInterval(86_400))
+    let newest = Snapshot(date: middle.date.addingTimeInterval(86_400))
+    let cutoff = newest.date.addingTimeInterval(86_400)
+    for (snapshot, amount) in [(oldest, Decimal(25)), (middle, 50), (newest, 75)] {
+      context.insert(snapshot)
+      let balance = SnapshotAssetValue(marketValue: amount)
+      context.insert(balance)
+      balance.snapshot = snapshot
+      balance.asset = asset
+    }
+    try context.save()
+
+    let viewModel = makeViewModel(context: context)
+    viewModel.loadAssets()
+    #expect(viewModel.assetGroups.first?.latest == .value(75))
+
+    SnapshotDetailViewModel(snapshot: newest, modelContext: context).deleteSnapshot()
+    viewModel.loadAssets()
+    #expect(viewModel.assetGroups.first?.latest == .value(50))
+
+    SnapshotDetailViewModel(snapshot: middle, modelContext: context).deleteSnapshot()
+    viewModel.loadAssets()
+    #expect(viewModel.assetGroups.first?.latest == .value(25))
+    #expect(
+      try SnapshotSummaryService.fetchLatestSnapshot(before: cutoff, modelContext: context)?.id
+        == oldest.id)
+    try context.save()
+    #expect(viewModel.assetGroups.first?.latest == .value(25))
+    withExtendedLifetime(container) {}
+  }
+
   @Test("A group shows its category only when all members share an assigned category")
   func assetGroupSharedCategory() {
     let container = TestDataManager.createInMemoryContainer()
