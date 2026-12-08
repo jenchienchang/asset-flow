@@ -69,6 +69,46 @@ struct AssetListViewModelTests {
     withExtendedLifetime(container) {}
   }
 
+  @Test(
+    "Deleting a group or its last holding updates membership before autosave",
+    arguments: [true, false])
+  func pendingGroupMembershipDeletion(deletingGroup: Bool) throws {
+    let container = TestDataManager.createInMemoryContainer()
+    let context = container.mainContext
+    context.autosaveEnabled = false
+    let settings = SettingsService.createForTesting()
+    settings.hideGroupedAssets = true
+    settings.hideStaleAssets = false
+    let group = AssetGroupRecord(name: "Index")
+    let asset = Asset(name: "QQQ")
+    let snapshot = Snapshot(date: Date())
+    context.insert(group)
+    context.insert(asset)
+    context.insert(snapshot)
+    asset.assign(to: group)
+    try context.save()
+
+    let viewModel = AssetListViewModel(modelContext: context, settingsService: settings)
+    viewModel.loadAssets()
+    #expect(allAssets(in: viewModel.groups).isEmpty)
+    #expect(viewModel.assetGroups.first?.latest == .noHistory)
+
+    if deletingGroup {
+      context.delete(group)
+      viewModel.loadAssets()
+      #expect(viewModel.assetGroups.isEmpty)
+      #expect(allAssets(in: viewModel.groups).map { $0.asset.id } == [asset.id])
+    } else {
+      try viewModel.deleteAsset(asset)
+      viewModel.loadAssets()
+      #expect(viewModel.assetGroups.first?.latest == .empty)
+      #expect(
+        AssetGroupValuation.latest(of: group, in: snapshot, displayCurrency: settings.mainCurrency)
+          == .empty)
+    }
+    withExtendedLifetime(container) {}
+  }
+
   @Test("Deleting the newest snapshots updates the group row before autosave")
   func groupUsesNewestSurvivingSnapshot() throws {
     let container = TestDataManager.createInMemoryContainer()

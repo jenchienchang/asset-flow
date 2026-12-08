@@ -146,7 +146,7 @@ final class AssetListViewModel {
       // Build row data for each asset
       let standaloneAssets =
         settingsService.hideGroupedAssets
-        ? allAssets.filter { $0.assetGroup == nil } : allAssets
+        ? allAssets.filter { $0.effectiveAssetGroup == nil } : allAssets
       let allRows = standaloneAssets.map { asset in
         let values = latestValues[asset.id]
         return AssetRowData(
@@ -201,7 +201,7 @@ final class AssetListViewModel {
   }
 
   private func sharedCategoryName(for group: AssetGroupRecord) -> String? {
-    let members = group.members ?? []
+    let members = group.effectiveMembers
     guard
       let category = members.first?.category,
       members.dropFirst().allSatisfy({ $0.category?.id == category.id })

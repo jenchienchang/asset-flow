@@ -149,7 +149,7 @@ struct AssetGroupDetailView: View {
   }
 
   private var membership: some View {
-    let members = (group.members ?? []).sorted {
+    let members = group.effectiveMembers.sorted {
       ($0.name, $0.platform) < ($1.name, $1.platform)
     }
     let candidates = Self.membershipCandidates(assets, for: group)
@@ -202,8 +202,9 @@ struct AssetGroupDetailView: View {
   }
 
   static func membershipCandidates(_ assets: [Asset], for group: AssetGroupRecord) -> [Asset] {
-    let matchingNames = Set([group.name] + (group.members ?? []).map(\.name))
-    return assets.filter { $0.assetGroup?.id != group.id }.sorted { lhs, rhs in
+    let matchingNames = Set([group.name] + group.effectiveMembers.map(\.name))
+    return assets.filter { !$0.isDeleted && $0.effectiveAssetGroup?.id != group.id }.sorted {
+      lhs, rhs in
       let lhsMatches = matchingNames.contains(lhs.name)
       let rhsMatches = matchingNames.contains(rhs.name)
       if lhsMatches != rhsMatches { return lhsMatches }
@@ -214,7 +215,7 @@ struct AssetGroupDetailView: View {
   private func membershipPickerButton(_ candidates: [Asset]) -> some View {
     Button("Add or Move Holdings") {
       guard !isAppLocked else { return }
-      membershipAction = candidates.contains { $0.assetGroup == nil } ? .add : .move
+      membershipAction = candidates.contains { $0.effectiveAssetGroup == nil } ? .add : .move
       minimumMembershipHeight = measuredMinimumMembershipHeight()
       guard let layout = fittedMembershipPopover() else { return }
       membershipTabHeights = (
@@ -278,7 +279,9 @@ struct AssetGroupDetailView: View {
   ) -> some View {
     let action = selection.wrappedValue
     let moving = action == .move
-    let holdings = candidates.filter { moving ? $0.assetGroup != nil : $0.assetGroup == nil }
+    let holdings = candidates.filter {
+      moving ? $0.effectiveAssetGroup != nil : $0.effectiveAssetGroup == nil
+    }
     let emptyMessage: LocalizedStringKey =
       moving ? "No holdings in other groups" : "No ungrouped holdings"
     let historyMessage: LocalizedStringKey =
@@ -383,7 +386,7 @@ struct AssetGroupDetailView: View {
     } label: {
       VStack(alignment: .leading, spacing: 4) {
         Text(asset.name)
-        if let source = asset.assetGroup {
+        if let source = asset.effectiveAssetGroup {
           AssetGroupMembershipSourceDetails(platform: platform, groupName: source.name)
         } else {
           Text(platform)

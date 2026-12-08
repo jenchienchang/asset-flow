@@ -101,7 +101,7 @@ enum AssetGroupValuation {
     of group: AssetGroupRecord, in snapshot: Snapshot?, displayCurrency: String,
     hasHistory: ([Asset], Date) throws -> Bool
   ) rethrows -> AssetGroupLatestValue {
-    let members = group.members ?? []
+    let members = group.effectiveMembers
     guard !members.isEmpty else { return .empty }
     guard let snapshot else { return .noHistory }
     let valuation = value(of: group, in: snapshot, displayCurrency: displayCurrency)
@@ -114,7 +114,7 @@ enum AssetGroupValuation {
   static func history(
     of group: AssetGroupRecord, in snapshots: [Snapshot], displayCurrency: String
   ) -> [AssetGroupHistoryEntry] {
-    let hasRecords = (group.members ?? []).contains { member in
+    let hasRecords = group.effectiveMembers.contains { member in
       (member.snapshotAssetValues ?? []).contains(where: isEffective)
     }
     guard hasRecords else { return [] }
@@ -133,7 +133,7 @@ enum AssetGroupValuation {
     of group: AssetGroupRecord, in snapshot: Snapshot, displayCurrency: String
   ) -> AssetGroupSnapshotValue {
     var members: [UUID: AssetGroupMemberValue] = [:]
-    for member in group.members ?? [] {
+    for member in group.effectiveMembers {
       members[member.id] = .omitted
     }
     for assetValue in snapshot.assetValues ?? [] where isEffective(assetValue) {

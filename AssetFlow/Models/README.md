@@ -28,7 +28,7 @@ Persistent custodian identity with `id: UUID`, display `name`, unique `normalize
 
 ### AssetGroupRecord
 
-A named group with a UUID and an inverse collection of member assets. A holding can belong to one group or be ungrouped. Assigning it to a different group moves it in one relationship update. Deleting a group clears its membership and preserves the holdings and their snapshots.
+A named group with a UUID and an inverse collection of member assets. A holding can belong to one group or be ungrouped. Assigning it to a different group moves it in one relationship update. See the [effective membership rules](../../Documentation/DataModel.md#assetgrouprecord) for reads during pending deletions. Deleting a group clears its membership and preserves the holdings and their snapshots.
 
 ### Asset
 

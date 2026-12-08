@@ -132,7 +132,7 @@ struct ModelQueryRevision: Equatable {
     self.assetGroups = assetGroups.map {
       AssetGroupRevision(
         persistenceID: $0.persistentModelID, id: $0.id, name: $0.name,
-        memberIDs: ($0.members ?? []).map(\.id).sorted { $0.uuidString < $1.uuidString })
+        memberIDs: $0.effectiveMembers.map(\.id).sorted { $0.uuidString < $1.uuidString })
     }
     self.categories = categories.map {
       CategoryRevision(

@@ -53,7 +53,7 @@ A Platform identifies a brokerage, bank, exchange, or other custodian independen
 
 ### AssetGroupRecord
 
-An [AssetGroupRecord](../AssetFlow/Models/AssetGroupRecord.swift) stores a UUID, a display name, and the inverse of the members’ optional group relationship. An empty group can exist independently. Deleting a group clears that relationship on its assets and preserves their categories, platforms, and recorded values. The model stores membership without derived values or history.
+An [AssetGroupRecord](../AssetFlow/Models/AssetGroupRecord.swift) stores a UUID, a display name, and the inverse of the members’ optional group relationship. An empty group can exist independently. Membership reads use `Asset.effectiveAssetGroup` and `AssetGroupRecord.effectiveMembers` to exclude deleted groups and holdings while SwiftData still holds their relationships before autosave. Deleting a group clears that relationship on its assets and preserves their categories, platforms, and recorded values. The model stores membership without derived values or history.
 
 ### Asset
 

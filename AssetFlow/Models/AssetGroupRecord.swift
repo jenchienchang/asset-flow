@@ -26,6 +26,10 @@ final class AssetGroupRecord {
   @Relationship(deleteRule: .nullify, inverse: \Asset.assetGroup)
   private(set) var members: [Asset]?
 
+  var effectiveMembers: [Asset] {
+    (members ?? []).filter { $0.effectiveAssetGroup?.id == id }
+  }
+
   init(id: UUID = UUID(), name: String) {
     self.id = id
     self.name = name

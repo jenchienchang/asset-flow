@@ -65,6 +65,11 @@ final class Asset {
     assetGroup = group
   }
 
+  var effectiveAssetGroup: AssetGroupRecord? {
+    guard !isDeleted, let assetGroup, !assetGroup.isDeleted else { return nil }
+    return assetGroup
+  }
+
   /// Normalized identity for case-insensitive matching.
   ///
   /// Applies the SPEC Section 6.1 normalization:
