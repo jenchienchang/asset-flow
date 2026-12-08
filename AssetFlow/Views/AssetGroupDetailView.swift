@@ -64,6 +64,7 @@ struct AssetGroupDetailView: View {
   @State private var name = ""
   @State private var renameError: String?
   @State private var timeRange: ChartTimeRange = .all
+  @State private var historyModel = AssetGroupHistoryViewModel()
 
   private var currency: String { SettingsService.shared.mainCurrency }
   private var latest: AssetGroupLatestValue {
@@ -75,6 +76,11 @@ struct AssetGroupDetailView: View {
       history
     }
     .formStyle(.grouped)
+    .onChange(of: snapshots.map(\.persistentModelID), initial: true) { loadHistory() }
+    .onChange(of: currency) { loadHistory() }
+    .refreshOnStoreChanges {
+      historyModel.requestRefresh(group: group, snapshots: snapshots, displayCurrency: currency)
+    }
     .onChange(of: isAppLocked) {
       if isAppLocked {
         showRename = false
@@ -413,8 +419,12 @@ struct AssetGroupDetailView: View {
     }
   }
 
+  private func loadHistory() {
+    historyModel.load(group: group, snapshots: snapshots, displayCurrency: currency)
+  }
+
   private var history: some View {
-    let entries = AssetGroupValuation.history(of: group, in: snapshots, displayCurrency: currency)
+    let entries = historyModel.entries
     return Section {
       if entries.isEmpty {
         Text("No recorded values").foregroundStyle(.secondary)
@@ -426,7 +436,7 @@ struct AssetGroupDetailView: View {
         }
 
         AssetGroupHistoryChart(
-          entries: ChartDataService.filter(entries, range: timeRange), currency: currency)
+          entries: historyModel.chartEntries(in: timeRange), currency: currency)
 
         Table(Array(entries.reversed())) {
           TableColumn("Date") { entry in

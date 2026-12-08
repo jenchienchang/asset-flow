@@ -74,10 +74,14 @@ enum AssetGroupValuation {
         predicate: #Predicate { record in
           belongsToMember.evaluate(record) && recordedByDate.evaluate(record)
         })
-      descriptor.fetchLimit = 1
+      let pendingDeletions = group.modelContext?.deletedModelsArray ?? []
+      // SwiftData can apply the limit before removing pending deletions from the results.
+      if !pendingDeletions.contains(where: { $0 is Snapshot }) {
+        descriptor.fetchLimit = 1 + pendingDeletions.count(where: { $0 is SnapshotAssetValue })
+      }
       let matches = try fetchModels(
         descriptor, from: fetcher, operation: "check asset group history")
-      return !matches.isEmpty
+      return matches.contains(where: isEffective)
     }
   }
 
@@ -87,7 +91,7 @@ enum AssetGroupValuation {
     latest(of: group, in: snapshot, displayCurrency: displayCurrency) { members, date in
       members.contains { member in
         (member.snapshotAssetValues ?? []).contains { record in
-          record.snapshot.map { $0.date <= date } ?? false
+          isEffective(record) && (record.snapshot.map { $0.date <= date } ?? false)
         }
       }
     }
@@ -110,17 +114,19 @@ enum AssetGroupValuation {
   static func history(
     of group: AssetGroupRecord, in snapshots: [Snapshot], displayCurrency: String
   ) -> [AssetGroupHistoryEntry] {
-    guard firstRecordedDate(of: group) != nil else { return [] }
-    return snapshots.sorted { $0.date < $1.date }.map { snapshot in
+    let hasRecords = (group.members ?? []).contains { member in
+      (member.snapshotAssetValues ?? []).contains(where: isEffective)
+    }
+    guard hasRecords else { return [] }
+    return snapshots.filter { !$0.isDeleted }.sorted { $0.date < $1.date }.map { snapshot in
       AssetGroupHistoryEntry(
         date: snapshot.date,
         total: value(of: group, in: snapshot, displayCurrency: displayCurrency).total)
     }
   }
 
-  private static func firstRecordedDate(of group: AssetGroupRecord) -> Date? {
-    (group.members ?? []).lazy.flatMap { $0.snapshotAssetValues ?? [] }
-      .compactMap { $0.snapshot?.date }.min()
+  private static func isEffective(_ record: SnapshotAssetValue) -> Bool {
+    !record.isDeleted && record.snapshot?.isDeleted == false && record.asset != nil
   }
 
   static func value(
@@ -130,7 +136,7 @@ enum AssetGroupValuation {
     for member in group.members ?? [] {
       members[member.id] = .omitted
     }
-    for assetValue in snapshot.assetValues ?? [] {
+    for assetValue in snapshot.assetValues ?? [] where isEffective(assetValue) {
       guard let id = assetValue.asset?.id, members[id] != nil else { continue }
       let converted = CurrencyConversionService.convertedAssetValue(
         assetValue, in: snapshot, displayCurrency: displayCurrency)
