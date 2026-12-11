@@ -40,6 +40,8 @@ The lock environment suppresses help text and gates hover callbacks while locked
 
 App lock does not encrypt SwiftData, backups, preferences, or temporary files. It does not prevent another process with file access from reading them. [`UserInterfaceDesign.md`](UserInterfaceDesign.md) owns the visible locked state and interaction details.
 
+Locking dismisses both Settings backup file pickers and cancels their pending selections. Settings checks App Lock when a picker returns and again before the backup task starts. Locking also dismisses pending Delete Snapshot and Restore from Backup confirmations. Their destructive handlers check the live lock state before starting the operation.
+
 ## Files, Validation, and Restore
 
 An exported backup is a ZIP containing a manifest and CSV records, including category minimums and other portfolio data. Its contents are readable without an AssetFlow password. Users should protect the chosen destination and any copies, especially on shared or synced storage. The exact archive layout, format versions, and supported settings are defined in [`APIDesign.md`](APIDesign.md#backup-interchange-format).

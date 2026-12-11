@@ -15,6 +15,7 @@
 //  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
 
+import AppKit
 import SwiftData
 import SwiftUI
 import UniformTypeIdentifiers
@@ -31,12 +32,14 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
   @State private var viewModel: SettingsViewModel
   @Environment(\.modelContext) private var modelContext
+  @AppLocked private var isAppLocked
 
   @State private var showRestoreConfirmation = false
   @State private var showResultAlert = false
   @State private var resultMessage = ""
   @State private var isError = false
   @State private var pendingRestoreURL: URL?
+  @State private var backupPanel = SettingsBackupPanelPresentation()
   @State private var backupTask: Task<Void, Never>?
   @State private var isBackupOperationInProgress = false
 
@@ -70,7 +73,9 @@ struct SettingsView: View {
       minWidth: 450, idealWidth: 800, maxWidth: .infinity,
       minHeight: 400, idealHeight: 650, maxHeight: .infinity
     )
-    .windowResizable(initialContentSize: NSSize(width: 800, height: 650))
+    .windowResizable(initialContentSize: NSSize(width: 800, height: 650)) { [backupPanel] window in
+      backupPanel.window = window
+    }
     .alert(
       isError ? "Error" : "Success",
       isPresented: $showResultAlert
@@ -81,7 +86,8 @@ struct SettingsView: View {
     }
     .confirmationDialog(
       "Restore from Backup",
-      isPresented: $showRestoreConfirmation
+      isPresented: LockedPresentationPolicy.dismiss.binding(
+        for: $showRestoreConfirmation, isLocked: { isAppLocked })
     ) {
       Button("Restore", role: .destructive) {
         performRestore()
@@ -92,6 +98,14 @@ struct SettingsView: View {
         "Restoring from backup will replace ALL existing data. This cannot be undone. Continue?"
       )
     }
+    .onChange(of: isAppLocked, initial: true) {
+      if isAppLocked {
+        backupPanel.cancel()
+        showRestoreConfirmation = false
+        pendingRestoreURL = nil
+      }
+    }
+    .onDisappear { backupPanel.cancel() }
   }
 
   // MARK: - Currency Section
@@ -199,16 +213,16 @@ struct SettingsView: View {
   private var dataManagementSection: some View {
     Section {
       Button("Export Backup...") {
-        performExport()
+        openExportPanel()
       }
-      .disabled(isBackupOperationInProgress)
+      .disabled(isAppLocked || isBackupOperationInProgress)
       .helpWhenUnlocked("Export all data as a ZIP archive")
       .accessibilityIdentifier("Export Backup Button")
 
       Button("Restore from Backup...") {
         openRestorePanel()
       }
-      .disabled(isBackupOperationInProgress)
+      .disabled(isAppLocked || isBackupOperationInProgress)
       .helpWhenUnlocked("Restore data from a previous backup")
       .accessibilityIdentifier("Restore Backup Button")
       if isBackupOperationInProgress {
@@ -258,21 +272,24 @@ struct SettingsView: View {
 
   // MARK: - Backup Actions
 
-  @MainActor
-  private func performExport() {
+  private func openExportPanel() {
+    guard !isAppLocked else { return }
     let panel = NSSavePanel()
     panel.allowedContentTypes = [.zip]
     let dateFormatter = DateFormatter()
     dateFormatter.dateFormat = "yyyy-MM-dd"
     panel.nameFieldStringValue =
       "AssetFlow-Backup-\(dateFormatter.string(from: Date())).zip"
+    presentBackupPanel(panel, onSelection: performExport(to:))
+  }
 
-    guard panel.runModal() == .OK, let url = panel.url else { return }
-
+  @MainActor
+  private func performExport(to url: URL) {
     backupTask?.cancel()
     isBackupOperationInProgress = true
     backupTask = Task { @MainActor in
       defer { isBackupOperationInProgress = false }
+      guard !isAppLocked else { return }
       do {
         try await BackupService.exportBackup(
           to: url, modelContext: modelContext,
@@ -291,27 +308,42 @@ struct SettingsView: View {
     }
   }
 
-  @MainActor
   private func openRestorePanel() {
+    guard !isAppLocked else { return }
     let panel = NSOpenPanel()
     panel.allowedContentTypes = [.zip]
     panel.allowsMultipleSelection = false
+    presentBackupPanel(panel) { url in
+      pendingRestoreURL = url
+      showRestoreConfirmation = true
+    }
+  }
 
-    guard panel.runModal() == .OK, let url = panel.url else { return }
-
-    pendingRestoreURL = url
-    showRestoreConfirmation = true
+  private func presentBackupPanel(_ panel: NSSavePanel, onSelection: @escaping (URL) -> Void) {
+    guard let window = backupPanel.window else { return }
+    backupPanel.begin(
+      isLocked: { isAppLocked },
+      present: { complete in
+        panel.beginSheetModal(for: window) { response in
+          let url = response == .OK ? panel.url : nil
+          panel.orderOut(nil)
+          complete(url)
+        }
+      },
+      dismiss: { panel.cancel(panel) },
+      onSelection: onSelection)
   }
 
   @MainActor
   private func performRestore() {
-    guard let url = pendingRestoreURL else { return }
+    guard !isAppLocked, let url = pendingRestoreURL else { return }
     pendingRestoreURL = nil
 
     backupTask?.cancel()
     isBackupOperationInProgress = true
     backupTask = Task { @MainActor in
       defer { isBackupOperationInProgress = false }
+      guard !isAppLocked else { return }
       do {
         try await BackupService.restoreFromBackup(
           at: url, modelContext: modelContext,
@@ -350,6 +382,35 @@ struct SettingsView: View {
         showResultAlert = true
       }
     }
+  }
+}
+
+@MainActor
+final class SettingsBackupPanelPresentation {
+  weak var window: NSWindow?
+  private var pending: (id: UUID, dismiss: () -> Void)?
+
+  func begin(
+    isLocked: @escaping () -> Bool,
+    present: (@escaping (URL?) -> Void) -> Void,
+    dismiss: @escaping () -> Void,
+    onSelection: @escaping (URL) -> Void
+  ) {
+    guard !isLocked(), pending == nil else { return }
+    let id = UUID()
+    pending = (id, dismiss)
+    present { [weak self] url in
+      guard let self, pending?.id == id else { return }
+      pending = nil
+      guard !isLocked(), let url else { return }
+      onSelection(url)
+    }
+  }
+
+  func cancel() {
+    let dismiss = pending?.dismiss
+    pending = nil
+    dismiss?()
   }
 }
 

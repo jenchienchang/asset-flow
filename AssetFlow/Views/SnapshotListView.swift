@@ -107,10 +107,12 @@ struct SnapshotListView: View {
     }
     .confirmationDialog(
       "Delete Snapshot",
-      isPresented: $showDeleteConfirmation,
+      isPresented: LockedPresentationPolicy.dismiss.binding(
+        for: $showDeleteConfirmation, isLocked: { isAppLocked }),
       presenting: snapshotToDelete
     ) { snapshot in
       Button("Delete", role: .destructive) {
+        guard !isAppLocked else { return }
         viewModel.deleteSnapshot(snapshot)
         if selectedSnapshot?.id == snapshot.id {
           selectedSnapshot = nil
@@ -126,6 +128,12 @@ struct SnapshotListView: View {
       Text(
         "Delete snapshot from \(dateStr)? This will remove all \(assetCount) asset values and \(cfCount) cash flow operations. This action cannot be undone."
       )
+    }
+    .onChange(of: isAppLocked, initial: true) {
+      if isAppLocked {
+        showDeleteConfirmation = false
+        snapshotToDelete = nil
+      }
     }
   }
 
@@ -170,7 +178,7 @@ struct SnapshotListView: View {
   }
 
   private func deleteSelectedSnapshot() {
-    guard let snapshot = selectedSnapshot else { return }
+    guard !isAppLocked, let snapshot = selectedSnapshot else { return }
     snapshotToDelete = snapshot
     showDeleteConfirmation = true
   }
@@ -237,9 +245,11 @@ struct SnapshotListView: View {
     }
     .contextMenu {
       Button("Delete", role: .destructive) {
+        guard !isAppLocked else { return }
         snapshotToDelete = snapshot
         showDeleteConfirmation = true
       }
+      .disabled(isAppLocked)
     }
   }
 

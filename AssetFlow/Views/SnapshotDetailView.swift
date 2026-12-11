@@ -28,6 +28,7 @@ import SwiftUI
 /// even when the restored snapshot keeps the same stable app-level UUID.
 struct SnapshotDetailView: View {
   @State private var viewModel: SnapshotDetailViewModel
+  @AppLocked private var isAppLocked
 
   @State private var showAddAssetSheet = false
   @State private var showAddCashFlowSheet = false
@@ -86,9 +87,11 @@ struct SnapshotDetailView: View {
     }
     .confirmationDialog(
       "Delete Snapshot",
-      isPresented: $showDeleteConfirmation
+      isPresented: LockedPresentationPolicy.dismiss.binding(
+        for: $showDeleteConfirmation, isLocked: { isAppLocked })
     ) {
       Button("Delete", role: .destructive) {
+        guard !isAppLocked else { return }
         viewModel.deleteSnapshot()
         onDelete()
       }
@@ -101,6 +104,10 @@ struct SnapshotDetailView: View {
       Text(
         "Delete snapshot from \(dateStr)? This will remove all \(assetCount) asset values and \(cfCount) cash flow operations. This action cannot be undone."
       )
+    }
+    .onChange(of: isAppLocked, initial: true) {
+      LockedPresentationPolicy.dismiss.lockChanged(
+        isLocked: isAppLocked, request: $showDeleteConfirmation)
     }
   }
 
@@ -466,8 +473,10 @@ struct SnapshotDetailView: View {
   private var dangerZoneSection: some View {
     Section {
       Button("Delete Snapshot", role: .destructive) {
+        guard !isAppLocked else { return }
         showDeleteConfirmation = true
       }
+      .disabled(isAppLocked)
       .accessibilityIdentifier("Delete Snapshot Button")
     } header: {
       Text("Danger Zone")

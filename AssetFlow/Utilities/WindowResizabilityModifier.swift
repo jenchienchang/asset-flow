@@ -28,19 +28,22 @@ import SwiftUI
 /// Usage: `.windowResizable(initialContentSize: NSSize(width: 800, height: 650))`
 struct WindowResizabilityModifier: NSViewRepresentable {
   let initialContentSize: NSSize?
+  let onWindowChange: (NSWindow?) -> Void
 
   func makeNSView(context: Context) -> ResizabilityView {
-    ResizabilityView(initialContentSize: initialContentSize)
+    ResizabilityView(initialContentSize: initialContentSize, onWindowChange: onWindowChange)
   }
 
   func updateNSView(_ nsView: ResizabilityView, context: Context) {}
 
   final class ResizabilityView: NSView {
     private let initialContentSize: NSSize?
+    private let onWindowChange: (NSWindow?) -> Void
     private var didConfigureWindow = false
 
-    init(initialContentSize: NSSize?) {
+    init(initialContentSize: NSSize?, onWindowChange: @escaping (NSWindow?) -> Void) {
       self.initialContentSize = initialContentSize
+      self.onWindowChange = onWindowChange
       super.init(frame: .zero)
     }
 
@@ -52,6 +55,7 @@ struct WindowResizabilityModifier: NSViewRepresentable {
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
 
+      onWindowChange(window)
       guard let window, !didConfigureWindow else { return }
       didConfigureWindow = true
 
@@ -69,7 +73,11 @@ struct WindowResizabilityModifier: NSViewRepresentable {
 }
 
 extension View {
-  func windowResizable(initialContentSize: NSSize? = nil) -> some View {
-    background(WindowResizabilityModifier(initialContentSize: initialContentSize))
+  func windowResizable(
+    initialContentSize: NSSize? = nil, onWindowChange: @escaping (NSWindow?) -> Void = { _ in }
+  ) -> some View {
+    background(
+      WindowResizabilityModifier(
+        initialContentSize: initialContentSize, onWindowChange: onWindowChange))
   }
 }
