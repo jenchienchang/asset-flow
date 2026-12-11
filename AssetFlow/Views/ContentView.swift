@@ -189,21 +189,23 @@ struct ContentView: View {
       Text("Save or discard your edits before leaving this category.")
     }
     .toolbar {
-      ToolbarItem(placement: .navigation) {
-        Button(action: goBack) {
-          Image(systemName: "chevron.left")
+      if !isAppLocked {
+        ToolbarItem(placement: .navigation) {
+          Button(action: goBack) {
+            Image(systemName: "chevron.left")
+          }
+          .disabled(!canGoBack || isAppLocked)
+          .helpWhenUnlocked("Go back")
+          .accessibilityIdentifier("Go Back Button")
         }
-        .disabled(!canGoBack || isAppLocked)
-        .helpWhenUnlocked("Go back")
-        .accessibilityIdentifier("Go Back Button")
-      }
-      ToolbarItem(placement: .navigation) {
-        Button(action: goForward) {
-          Image(systemName: "chevron.right")
+        ToolbarItem(placement: .navigation) {
+          Button(action: goForward) {
+            Image(systemName: "chevron.right")
+          }
+          .disabled(!canGoForward || isAppLocked)
+          .helpWhenUnlocked("Go forward")
+          .accessibilityIdentifier("Go Forward Button")
         }
-        .disabled(!canGoForward || isAppLocked)
-        .helpWhenUnlocked("Go forward")
-        .accessibilityIdentifier("Go Forward Button")
       }
     }
     .modifier(

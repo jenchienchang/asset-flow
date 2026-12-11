@@ -71,15 +71,17 @@ struct SnapshotListView: View {
     .navigationTitle("Snapshots")
     .animation(AnimationConstants.standard, value: viewModel.snapshots.isEmpty)
     .toolbar {
-      ToolbarItem(placement: .automatic) {
-        Button {
-          showNewSnapshotSheet = true
-        } label: {
-          Image(systemName: "plus")
+      if !isAppLocked {
+        ToolbarItem(placement: .automatic) {
+          Button {
+            showNewSnapshotSheet = true
+          } label: {
+            Image(systemName: "plus")
+          }
+          .disabled(isAppLocked)
+          .helpWhenUnlocked("Create a new snapshot")
+          .accessibilityIdentifier("New Snapshot Button")
         }
-        .disabled(isAppLocked)
-        .helpWhenUnlocked("Create a new snapshot")
-        .accessibilityIdentifier("New Snapshot Button")
       }
     }
     .refreshOnStoreChanges { viewModel.requestRefresh() }

@@ -25,6 +25,7 @@ struct AddAssetSheet: View {
   let onComplete: () -> Void
 
   @Environment(\.dismiss) private var dismiss
+  @AppLocked private var isAppLocked
 
   @FocusState private var focusedField: Field?
   enum Field { case asset, marketValue, newName, newMarketValue }
@@ -67,6 +68,20 @@ struct AddAssetSheet: View {
   }
 
   var body: some View {
+    Group {
+      if isAppLocked {
+        Color(nsColor: .windowBackgroundColor)
+          .accessibilityHidden(true)
+      } else {
+        unlockedForm
+      }
+    }
+    .onChange(of: isAppLocked, initial: true) {
+      if isAppLocked { dismiss() }
+    }
+  }
+
+  private var unlockedForm: some View {
     NavigationStack {
       Form {
         Picker("Mode", selection: $mode) {
@@ -213,6 +228,7 @@ struct AddAssetSheet: View {
   }
 
   private func addAsset() {
+    guard !isAppLocked else { return }
     do {
       switch mode {
       case .selectExisting:

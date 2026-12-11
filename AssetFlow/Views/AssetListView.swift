@@ -91,58 +91,60 @@ struct AssetListView: View {
     }
     .navigationTitle("Assets")
     .toolbar {
-      ToolbarItem(placement: .automatic) {
-        Button {
-          guard !isAppLocked else { return }
-          groupName = ""
-          showCreateGroup = true
-        } label: {
-          Label("New Asset Group", systemImage: "plus")
-        }
-        .disabled(isAppLocked)
-        .helpWhenUnlocked(LocalizedStringKey("New Asset Group"))
-      }
-      ToolbarItem(placement: .automatic) {
-        @Bindable var settings = SettingsService.shared
-        Toggle(isOn: $settings.hideGroupedAssets) {
-          Label("Hide Grouped Assets", systemImage: "rectangle.on.rectangle.slash")
-        }
-        .toggleStyle(.button)
-        .disabled(isAppLocked)
-        .helpWhenUnlocked(LocalizedStringKey("Hide Grouped Assets"))
-      }
-      ToolbarItem(placement: .automatic) {
-        Picker("Grouping", selection: $viewModel.groupingMode) {
-          Text("By Platform").tag(AssetGroupingMode.byPlatform)
-          Text("By Category").tag(AssetGroupingMode.byCategory)
-        }
-        .pickerStyle(.segmented)
-        .disabled(isAppLocked)
-        .helpWhenUnlocked(LocalizedStringKey("Group assets by platform or category"))
-        .accessibilityIdentifier("Grouping Picker")
-      }
-      ToolbarItem(placement: .automatic) {
-        Toggle(
-          isOn: Binding(
-            get: { SettingsService.shared.hideStaleAssets },
-            set: { newValue in
-              withAnimation(AnimationConstants.standard) {
-                SettingsService.shared.hideStaleAssets = newValue
-              }
-            }
-          )
-        ) {
-          ViewThatFits(in: .horizontal) {
-            Label("Hide Stale Assets", systemImage: "eye.slash")
-              .labelStyle(.titleAndIcon)
-            Label("Hide Stale Assets", systemImage: "eye.slash")
-              .labelStyle(.iconOnly)
+      if !isAppLocked {
+        ToolbarItem(placement: .automatic) {
+          Button {
+            guard !isAppLocked else { return }
+            groupName = ""
+            showCreateGroup = true
+          } label: {
+            Label("New Asset Group", systemImage: "plus")
           }
+          .disabled(isAppLocked)
+          .helpWhenUnlocked(LocalizedStringKey("New Asset Group"))
         }
-        .toggleStyle(.button)
-        .disabled(isAppLocked)
-        .helpWhenUnlocked(LocalizedStringKey("Hide Stale Assets"))
-        .accessibilityIdentifier("Hide Stale Assets Toggle")
+        ToolbarItem(placement: .automatic) {
+          @Bindable var settings = SettingsService.shared
+          Toggle(isOn: $settings.hideGroupedAssets) {
+            Label("Hide Grouped Assets", systemImage: "rectangle.on.rectangle.slash")
+          }
+          .toggleStyle(.button)
+          .disabled(isAppLocked)
+          .helpWhenUnlocked(LocalizedStringKey("Hide Grouped Assets"))
+        }
+        ToolbarItem(placement: .automatic) {
+          Picker("Grouping", selection: $viewModel.groupingMode) {
+            Text("By Platform").tag(AssetGroupingMode.byPlatform)
+            Text("By Category").tag(AssetGroupingMode.byCategory)
+          }
+          .pickerStyle(.segmented)
+          .disabled(isAppLocked)
+          .helpWhenUnlocked(LocalizedStringKey("Group assets by platform or category"))
+          .accessibilityIdentifier("Grouping Picker")
+        }
+        ToolbarItem(placement: .automatic) {
+          Toggle(
+            isOn: Binding(
+              get: { SettingsService.shared.hideStaleAssets },
+              set: { newValue in
+                withAnimation(AnimationConstants.standard) {
+                  SettingsService.shared.hideStaleAssets = newValue
+                }
+              }
+            )
+          ) {
+            ViewThatFits(in: .horizontal) {
+              Label("Hide Stale Assets", systemImage: "eye.slash")
+                .labelStyle(.titleAndIcon)
+              Label("Hide Stale Assets", systemImage: "eye.slash")
+                .labelStyle(.iconOnly)
+            }
+          }
+          .toggleStyle(.button)
+          .disabled(isAppLocked)
+          .helpWhenUnlocked(LocalizedStringKey("Hide Stale Assets"))
+          .accessibilityIdentifier("Hide Stale Assets Toggle")
+        }
       }
     }
     .refreshOnStoreChanges { viewModel.requestRefresh() }

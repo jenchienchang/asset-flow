@@ -24,6 +24,7 @@ struct AddCashFlowSheet: View {
   let onComplete: () -> Void
 
   @Environment(\.dismiss) private var dismiss
+  @AppLocked private var isAppLocked
   @FocusState private var focusedField: Field?
   enum Field { case description, amount }
 
@@ -34,6 +35,20 @@ struct AddCashFlowSheet: View {
   @State private var errorMessage = ""
 
   var body: some View {
+    Group {
+      if isAppLocked {
+        Color(nsColor: .windowBackgroundColor)
+          .accessibilityHidden(true)
+      } else {
+        unlockedForm
+      }
+    }
+    .onChange(of: isAppLocked, initial: true) {
+      if isAppLocked { dismiss() }
+    }
+  }
+
+  private var unlockedForm: some View {
     NavigationStack {
       Form {
         TextField("Description", text: $description)
@@ -79,6 +94,7 @@ struct AddCashFlowSheet: View {
   }
 
   private func addCashFlow() {
+    guard !isAppLocked else { return }
     guard let amount = Decimal.parse(amountText) else { return }
     do {
       try viewModel.addCashFlow(

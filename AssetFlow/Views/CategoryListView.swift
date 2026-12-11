@@ -27,7 +27,7 @@ struct CategoryListView: View {
   @Binding var selectedCategory: Category?
   @Query private var categories: [Category]
   @Query private var snapshots: [Snapshot]
-  @Environment(\.isAppLocked) private var isAppLocked
+  @AppLocked private var isAppLocked
 
   @State private var showAddSheet = false
   @State private var showDeleteError = false
@@ -73,15 +73,17 @@ struct CategoryListView: View {
     }
     .navigationTitle("Categories")
     .toolbar {
-      ToolbarItem(placement: .automatic) {
-        Button {
-          showAddSheet = true
-        } label: {
-          Image(systemName: "plus")
+      if !isAppLocked {
+        ToolbarItem(placement: .automatic) {
+          Button {
+            showAddSheet = true
+          } label: {
+            Image(systemName: "plus")
+          }
+          .disabled(isAppLocked)
+          .helpWhenUnlocked("Create a new category")
+          .accessibilityIdentifier("Add Category Button")
         }
-        .disabled(isAppLocked)
-        .helpWhenUnlocked("Create a new category")
-        .accessibilityIdentifier("Add Category Button")
       }
     }
     .refreshOnStoreChanges { viewModel.requestRefresh() }
@@ -296,6 +298,7 @@ private struct AddCategorySheet: View {
   let onCreate: (String, Decimal?, Decimal?, String?) throws -> Void
 
   @Environment(\.dismiss) private var dismiss
+  @AppLocked private var isAppLocked
   @FocusState private var focusedField: Field?
   enum Field { case name, targetAllocation }
 
@@ -308,6 +311,20 @@ private struct AddCategorySheet: View {
   @State private var errorMessage = ""
 
   var body: some View {
+    Group {
+      if isAppLocked {
+        Color(nsColor: .windowBackgroundColor)
+          .accessibilityHidden(true)
+      } else {
+        unlockedForm
+      }
+    }
+    .onChange(of: isAppLocked, initial: true) {
+      if isAppLocked { dismiss() }
+    }
+  }
+
+  private var unlockedForm: some View {
     NavigationStack {
       Form {
         TextField("Category Name", text: $name)
@@ -355,6 +372,7 @@ private struct AddCategorySheet: View {
   }
 
   private func createCategory() {
+    guard !isAppLocked else { return }
     do {
       let target = try CategoryGoalValidator.parse(targetAllocationText)
       let minimum = minimumEnabled ? try CategoryGoalValidator.parse(minimumBalanceText) : nil
