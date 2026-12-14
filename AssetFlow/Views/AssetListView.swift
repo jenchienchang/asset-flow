@@ -133,12 +133,8 @@ struct AssetListView: View {
               }
             )
           ) {
-            ViewThatFits(in: .horizontal) {
-              Label("Hide Stale Assets", systemImage: "eye.slash")
-                .labelStyle(.titleAndIcon)
-              Label("Hide Stale Assets", systemImage: "eye.slash")
-                .labelStyle(.iconOnly)
-            }
+            Label("Hide Stale Assets", systemImage: "line.3.horizontal.decrease")
+              .labelStyle(.iconOnly)
           }
           .toggleStyle(.button)
           .disabled(isAppLocked)

@@ -23,7 +23,7 @@ Right-click an asset for a context menu. The **Delete** option is only available
 
 ### Hiding stale assets
 
-The toolbar includes a **Hide Stale Assets** toggle button (eye-with-slash icon). When it's active (the default), assets that are missing from your most recent snapshot are hidden, keeping the list focused on your current portfolio. Click the button to bring closed positions and assets you no longer hold back into view. Your choice is remembered across app launches and when you switch to other views.
+Hover over the toolbar’s filter icon (three lines of decreasing length) to see **Hide Stale Assets**. When it's active (the default), assets that are missing from your most recent snapshot are hidden, keeping the list focused on your current portfolio. Click the button to bring closed positions and assets you no longer hold back into view. Your choice is remembered across app launches and when you switch to other views.
 
 !!! note
 
