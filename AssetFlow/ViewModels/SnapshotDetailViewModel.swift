@@ -48,6 +48,8 @@ class SnapshotDetailViewModel {
   /// Exchange rate data for currency conversion.
   var exchangeRate: ExchangeRate?
 
+  private(set) var loadedDisplayCurrency: String
+
   /// Whether exchange rates are currently being fetched.
   var isFetchingRates = false
 
@@ -62,7 +64,9 @@ class SnapshotDetailViewModel {
   ) {
     self.snapshot = snapshot
     self.modelContext = modelContext
-    self.settingsService = settingsService ?? .shared
+    let settings = settingsService ?? .shared
+    self.settingsService = settings
+    self.loadedDisplayCurrency = settings.mainCurrency
     self.fetcher = fetcher ?? ModelContextFetcher(modelContext: modelContext)
   }
 
@@ -99,6 +103,8 @@ class SnapshotDetailViewModel {
   /// Asset values sorted by platform (alphabetical), then asset name (alphabetical).
   var sortedAssetValues: [SnapshotAssetValue] = []
 
+  private var convertedAssetValues: [ObjectIdentifier: Decimal] = [:]
+
   /// Cash flow operations sorted by description for stable display order.
   var sortedCashFlowOperations: [CashFlowOperation] = []
 
@@ -114,6 +120,10 @@ class SnapshotDetailViewModel {
   /// All foreign currencies used by this snapshot, including currencies whose
   /// rates are currently unavailable.
   var usedCurrencyCodes: [String] = []
+
+  func convertedValue(for assetValue: SnapshotAssetValue) -> Decimal? {
+    convertedAssetValues[ObjectIdentifier(assetValue)]
+  }
 
   /// Coalesces source-observation and query notifications before refreshing.
   func requestRefresh() {
@@ -136,6 +146,7 @@ class SnapshotDetailViewModel {
 
   private func performLoadData() {
     let displayCurrency = self.displayCurrency
+    refresh.publish { self.loadedDisplayCurrency = displayCurrency }
     let loadedAssetValues = snapshot.assetValues ?? []
     refresh.publish { self.assetValues = loadedAssetValues }
     let loadedCashFlowOperations = snapshot.cashFlowOperations ?? []
@@ -143,15 +154,15 @@ class SnapshotDetailViewModel {
     let loadedExchangeRate = snapshot.exchangeRate
     refresh.publish { self.exchangeRate = loadedExchangeRate }
 
-    let totalReport = CurrencyConversionService.totalValueReport(
-      for: snapshot,
-      displayCurrency: displayCurrency,
-      exchangeRate: snapshot.exchangeRate
-    )
+    let assetConversion = CurrencyConversionService.assetValueConversion(
+      for: loadedAssetValues, displayCurrency: displayCurrency, exchangeRate: loadedExchangeRate,
+      snapshotDate: snapshot.date)
+    let totalReport = assetConversion.report
+    refresh.publish { self.convertedAssetValues = assetConversion.convertedValues }
     let cashFlowReport = CurrencyConversionService.netCashFlowReport(
       for: snapshot,
       displayCurrency: displayCurrency,
-      exchangeRate: snapshot.exchangeRate
+      exchangeRate: loadedExchangeRate
     )
     let loadedTotalValue = totalReport.convertedTotal ?? 0
     refresh.publish { self.totalValue = loadedTotalValue }
@@ -175,46 +186,43 @@ class SnapshotDetailViewModel {
     ])
     refresh.publish { self.conversionStatus = loadedConversionStatus }
 
-    computeSortedAssetValues()
-    computeSortedCashFlowOperations()
-    computeCategoryAllocations(totalReport: totalReport)
-    computeUsedCurrencyRates()
+    computeSortedAssetValues(loadedAssetValues)
+    computeSortedCashFlowOperations(loadedCashFlowOperations)
+    computeCategoryAllocations(for: loadedAssetValues, conversion: assetConversion)
+    let usedCodes = Set(totalReport.nativeTotals.keys).union(cashFlowReport.nativeTotals.keys)
+      .subtracting([displayCurrency.lowercased()])
+    computeUsedCurrencyRates(for: usedCodes.sorted(), exchangeRate: loadedExchangeRate)
   }
 
-  private func computeSortedAssetValues() {
-    let loadedSortedAssetValues =
-      (snapshot.assetValues ?? [])
-      .filter { $0.asset != nil }
-      .sorted { lhs, rhs in
-        let lhsAsset = lhs.asset!
-        let rhsAsset = rhs.asset!
-        if lhsAsset.platform != rhsAsset.platform {
-          return lhsAsset.platform.localizedCaseInsensitiveCompare(rhsAsset.platform)
-            == .orderedAscending
-        }
-        return lhsAsset.name.localizedCaseInsensitiveCompare(rhsAsset.name) == .orderedAscending
+  private func computeSortedAssetValues(_ values: [SnapshotAssetValue]) {
+    let loadedSortedAssetValues = values.compactMap { value in
+      value.asset.map { (value: value, platform: $0.platform, name: $0.name) }
+    }
+    .sorted { lhs, rhs in
+      if lhs.platform != rhs.platform {
+        return lhs.platform.localizedCaseInsensitiveCompare(rhs.platform) == .orderedAscending
       }
+      return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+    }
+    .map(\.value)
     refresh.publish { self.sortedAssetValues = loadedSortedAssetValues }
   }
 
-  private func computeSortedCashFlowOperations() {
-    let loadedSortedCashFlowOperations = (snapshot.cashFlowOperations ?? []).sorted {
+  private func computeSortedCashFlowOperations(_ operations: [CashFlowOperation]) {
+    let loadedSortedCashFlowOperations = operations.sorted {
       $0.cashFlowDescription < $1.cashFlowDescription
     }
     refresh.publish { self.sortedCashFlowOperations = loadedSortedCashFlowOperations }
   }
 
-  private func computeCategoryAllocations(totalReport: CurrencyConversionReport) {
-    let total = totalReport.convertedTotal ?? 0
-    guard totalReport.status.isComplete, total > 0 else {
-      let loadedCategoryAllocations: [CategoryAllocationData] = []
-      refresh.publish { self.categoryAllocations = loadedCategoryAllocations }
-      return
-    }
-
+  private func computeCategoryAllocations(
+    for assetValues: [SnapshotAssetValue],
+    conversion: CurrencyConversionService.AssetValueConversion
+  ) {
     guard
+      let total = conversion.report.convertedTotal, total > 0,
       let catValues = CurrencyConversionService.categoryValues(
-        for: snapshot, displayCurrency: displayCurrency, exchangeRate: snapshot.exchangeRate)
+        for: assetValues, conversion: conversion)
     else {
       let loadedCategoryAllocations: [CategoryAllocationData] = []
       refresh.publish { self.categoryAllocations = loadedCategoryAllocations }
@@ -234,38 +242,22 @@ class SnapshotDetailViewModel {
     refresh.publish { self.categoryAllocations = loadedCategoryAllocations }
   }
 
-  private func computeUsedCurrencyRates() {
-    let display = displayCurrency.lowercased()
-
-    var usedCodes = Set<String>()
-    for sav in snapshot.assetValues ?? [] {
-      let currency = sav.asset?.currency ?? ""
-      if !currency.isEmpty && currency.lowercased() != display {
-        usedCodes.insert(currency.lowercased())
-      }
-    }
-    for cf in snapshot.cashFlowOperations ?? [] {
-      if !cf.currency.isEmpty && cf.currency.lowercased() != display {
-        usedCodes.insert(cf.currency.lowercased())
-      }
-    }
-
-    let loadedUsedCurrencyCodes = usedCodes.sorted()
-    refresh.publish { self.usedCurrencyCodes = loadedUsedCurrencyCodes }
-    guard let er = snapshot.exchangeRate else {
+  private func computeUsedCurrencyRates(for codes: [String], exchangeRate: ExchangeRate?) {
+    refresh.publish { self.usedCurrencyCodes = codes }
+    guard !codes.isEmpty, let exchangeRate else {
       let loadedUsedCurrencyRates: [(code: String, rate: Decimal)] = []
       refresh.publish { self.usedCurrencyRates = loadedUsedCurrencyRates }
       return
     }
-    let rates = er.rates
+    let rates = exchangeRate.rates
 
     let loadedUsedCurrencyRates: [(code: String, rate: Decimal)] =
-      usedCodes.compactMap { code in
+      codes.compactMap { code in
         if let rate = rates[code], rate.isFinite, rate > 0 {
           return (code: code, rate: Decimal(1) / rate)
         }
         return nil
-      }.sorted { $0.code < $1.code }
+      }
     refresh.publish { self.usedCurrencyRates = loadedUsedCurrencyRates }
   }
 
@@ -273,16 +265,13 @@ class SnapshotDetailViewModel {
   func fetchExchangeRatesIfNeeded() async {
     guard !isFetchingRates else { return }
 
-    if let existing = snapshot.exchangeRate,
-      CurrencyConversionService.status(
+    guard
+      !CurrencyConversionService.status(
         for: snapshot,
         displayCurrency: displayCurrency,
-        exchangeRate: existing
+        exchangeRate: snapshot.exchangeRate
       ).isComplete
-    {
-      exchangeRate = existing
-      return
-    }
+    else { return }
 
     isFetchingRates = true
     ratesFetchError = nil
@@ -293,8 +282,8 @@ class SnapshotDetailViewModel {
     ).first
 
     switch result?.status {
-    case .cached, .fetched:
-      exchangeRate = snapshot.exchangeRate
+    case .fetched:
+      loadData()
 
     case .failed(let message):
       ratesFetchError = message
@@ -302,7 +291,7 @@ class SnapshotDetailViewModel {
     case .cancelled:
       break
 
-    case .notNeeded, .none:
+    case .cached, .notNeeded, .none:
       break
     }
   }

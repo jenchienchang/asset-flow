@@ -22,20 +22,25 @@ import SwiftData
 /// several SwiftData queries. It compares model fields as well as membership,
 /// since the query arrays can contain the same model instances after an edit.
 struct ModelQueryRevision: Equatable {
-  private struct SnapshotRevision: Equatable {
+  struct SnapshotRevision: Equatable {
     let persistenceID: PersistentIdentifier
     let id: UUID
     let date: Date
     let createdAt: Date
   }
 
-  private struct AssetRevision: Equatable {
+  fileprivate struct AssetRevision: Equatable {
     let persistenceID: PersistentIdentifier
     let id: UUID
     let name: String
-    let platform: String
-    let currency: String
+    let snapshotRow: SnapshotRowAssetRevision
     let categoryID: UUID?
+  }
+
+  fileprivate struct SnapshotRowAssetRevision: Equatable {
+    let platformID: UUID?
+    let platformName: String?
+    let currency: String
   }
 
   private struct AssetGroupRevision: Equatable {
@@ -55,9 +60,7 @@ struct ModelQueryRevision: Equatable {
     let displayOrder: Int
   }
 
-  private struct SnapshotAssetValueRevision: Equatable {
-    let persistenceID: PersistentIdentifier
-    let snapshotID: UUID?
+  fileprivate struct SnapshotAssetValueRevision: Equatable {
     let assetID: UUID?
     let marketValue: Decimal
   }
@@ -71,7 +74,7 @@ struct ModelQueryRevision: Equatable {
     let currency: String
   }
 
-  private struct ExchangeRateRevision: Equatable {
+  fileprivate struct ExchangeRateRevision: Equatable {
     let persistenceID: PersistentIdentifier
     let snapshotID: UUID?
     let baseCurrency: String
@@ -88,14 +91,83 @@ struct ModelQueryRevision: Equatable {
     let assetIDs: [UUID]
   }
 
-  private let platforms: [PlatformRevision]
-  private let snapshots: [SnapshotRevision]
-  private let assets: [AssetRevision]
-  private let categories: [CategoryRevision]
+  struct BulkEntry: Equatable {
+    private let platforms: [PlatformRevision]
+    let snapshots: [SnapshotRevision]
+    fileprivate let assets: [AssetRevision]
+    private let categories: [CategoryRevision]
+    fileprivate let snapshotAssetValues: [UUID?: [PersistentIdentifier: SnapshotAssetValueRevision]]
+
+    fileprivate init(
+      snapshots: [Snapshot], assets: [Asset], platforms: [Platform],
+      categories: [Category], snapshotAssetValues: [SnapshotAssetValue]
+    ) {
+      self.platforms = platforms.map {
+        PlatformRevision(
+          persistenceID: $0.persistentModelID, id: $0.id, name: $0.name,
+          displayOrder: $0.displayOrder,
+          assetIDs: ($0.assets ?? []).map(\.id).sorted { $0.uuidString < $1.uuidString })
+      }
+      self.snapshots = snapshots.map {
+        SnapshotRevision(
+          persistenceID: $0.persistentModelID,
+          id: $0.id,
+          date: $0.date,
+          createdAt: $0.createdAt)
+      }
+      self.assets = assets.map { asset in
+        let platform = asset.platformRecord
+        return AssetRevision(
+          persistenceID: asset.persistentModelID,
+          id: asset.id,
+          name: asset.name,
+          snapshotRow: SnapshotRowAssetRevision(
+            platformID: platform?.id, platformName: platform?.name, currency: asset.currency),
+          categoryID: asset.category?.id)
+      }
+      self.categories = categories.map {
+        CategoryRevision(
+          persistenceID: $0.persistentModelID,
+          id: $0.id,
+          name: $0.name,
+          targetAllocationPercentage: $0.targetAllocationPercentage,
+          minimumBalanceAmount: $0.minimumBalanceAmount,
+          minimumBalanceCurrency: $0.minimumBalanceCurrency,
+          displayOrder: $0.displayOrder)
+      }
+      self.snapshotAssetValues = snapshotAssetValues.reduce(into: [:]) { grouped, value in
+        grouped[value.snapshot?.id, default: [:]][value.persistentModelID] =
+          SnapshotAssetValueRevision(assetID: value.asset?.id, marketValue: value.marketValue)
+      }
+    }
+  }
+
+  struct SnapshotRowRevision: Equatable {
+    fileprivate let snapshot: SnapshotRevision
+    fileprivate let balances: [PersistentIdentifier: SnapshotAssetValueRevision]
+    fileprivate let assets: [UUID: SnapshotRowAssetRevision]
+    fileprivate let exchangeRates: [ExchangeRateRevision]
+  }
+
+  let bulkEntry: BulkEntry
+  var snapshots: [SnapshotRevision] { bulkEntry.snapshots }
   private let assetGroups: [AssetGroupRevision]
-  private let snapshotAssetValues: [SnapshotAssetValueRevision]
   private let cashFlowOperations: [CashFlowOperationRevision]
-  private let exchangeRates: [ExchangeRateRevision]
+  private let ratesBySnapshot: [UUID?: [ExchangeRateRevision]]
+  private let snapshotsByID: [UUID: SnapshotRevision]
+  private let rowAssetsByID: [UUID: SnapshotRowAssetRevision]
+
+  func snapshotRow(for snapshotID: UUID) -> SnapshotRowRevision? {
+    guard let snapshot = snapshotsByID[snapshotID] else { return nil }
+    let balances = bulkEntry.snapshotAssetValues[snapshotID] ?? [:]
+    var assets: [UUID: SnapshotRowAssetRevision] = [:]
+    for balance in balances.values {
+      if let id = balance.assetID { assets[id] = rowAssetsByID[id] }
+    }
+    return SnapshotRowRevision(
+      snapshot: snapshot, balances: balances, assets: assets,
+      exchangeRates: ratesBySnapshot[snapshotID] ?? [])
+  }
 
   init(
     snapshots: [Snapshot] = [],
@@ -107,49 +179,13 @@ struct ModelQueryRevision: Equatable {
     cashFlowOperations: [CashFlowOperation] = [],
     exchangeRates: [ExchangeRate] = []
   ) {
-    self.platforms = platforms.map {
-      PlatformRevision(
-        persistenceID: $0.persistentModelID, id: $0.id, name: $0.name,
-        displayOrder: $0.displayOrder,
-        assetIDs: ($0.assets ?? []).map(\.id).sorted { $0.uuidString < $1.uuidString })
-    }
-    self.snapshots = snapshots.map {
-      SnapshotRevision(
-        persistenceID: $0.persistentModelID,
-        id: $0.id,
-        date: $0.date,
-        createdAt: $0.createdAt)
-    }
-    self.assets = assets.map {
-      AssetRevision(
-        persistenceID: $0.persistentModelID,
-        id: $0.id,
-        name: $0.name,
-        platform: $0.platform,
-        currency: $0.currency,
-        categoryID: $0.category?.id)
-    }
+    self.bulkEntry = BulkEntry(
+      snapshots: snapshots, assets: assets, platforms: platforms, categories: categories,
+      snapshotAssetValues: snapshotAssetValues)
     self.assetGroups = assetGroups.map {
       AssetGroupRevision(
         persistenceID: $0.persistentModelID, id: $0.id, name: $0.name,
         memberIDs: $0.effectiveMembers.map(\.id).sorted { $0.uuidString < $1.uuidString })
-    }
-    self.categories = categories.map {
-      CategoryRevision(
-        persistenceID: $0.persistentModelID,
-        id: $0.id,
-        name: $0.name,
-        targetAllocationPercentage: $0.targetAllocationPercentage,
-        minimumBalanceAmount: $0.minimumBalanceAmount,
-        minimumBalanceCurrency: $0.minimumBalanceCurrency,
-        displayOrder: $0.displayOrder)
-    }
-    self.snapshotAssetValues = snapshotAssetValues.map {
-      SnapshotAssetValueRevision(
-        persistenceID: $0.persistentModelID,
-        snapshotID: $0.snapshot?.id,
-        assetID: $0.asset?.id,
-        marketValue: $0.marketValue)
     }
     self.cashFlowOperations = cashFlowOperations.map {
       CashFlowOperationRevision(
@@ -160,7 +196,7 @@ struct ModelQueryRevision: Equatable {
         amount: $0.amount,
         currency: $0.currency)
     }
-    self.exchangeRates = exchangeRates.map {
+    let rateRevisions = exchangeRates.map {
       ExchangeRateRevision(
         persistenceID: $0.persistentModelID,
         snapshotID: $0.snapshot?.id,
@@ -169,5 +205,10 @@ struct ModelQueryRevision: Equatable {
         fetchDate: $0.fetchDate,
         isFallback: $0.isFallback)
     }
+    self.ratesBySnapshot = Dictionary(grouping: rateRevisions, by: \.snapshotID)
+    self.snapshotsByID = Dictionary(
+      bulkEntry.snapshots.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    self.rowAssetsByID = Dictionary(
+      bulkEntry.assets.map { ($0.id, $0.snapshotRow) }, uniquingKeysWith: { first, _ in first })
   }
 }

@@ -104,7 +104,7 @@ struct SnapshotSummaryFetchFailureTests {
 
     // The view model must perform its own throwing fetch rather than trusting
     // SwiftUI's query result.
-    viewModel.loadRowData()
+    viewModel.loadSnapshots()
 
     let expectedMessage = String(
       localized: "Unable to load portfolio data. Please try again.",

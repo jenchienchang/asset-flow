@@ -72,56 +72,85 @@ enum CurrencyConversionService {
     displayCurrency: String,
     exchangeRate: ExchangeRate?
   ) -> CurrencyConversionReport {
+    assetValueConversion(
+      for: snapshot.assetValues ?? [], displayCurrency: displayCurrency,
+      exchangeRate: exchangeRate, snapshotDate: snapshot.date, individualValues: .discard
+    ).report
+  }
+
+  struct AssetValueConversion {
+    let report: CurrencyConversionReport
+    let convertedValues: [ObjectIdentifier: Decimal]
+  }
+
+  private enum IndividualAssetValues {
+    case discard
+    case completeOnly
+    case includePartial
+  }
+
+  /// Supplies the aggregate report and each available amount for snapshot detail.
+  static func assetValueConversion(
+    for assetValues: [SnapshotAssetValue],
+    displayCurrency: String,
+    exchangeRate: ExchangeRate?,
+    snapshotDate: Date
+  ) -> AssetValueConversion {
+    assetValueConversion(
+      for: assetValues, displayCurrency: displayCurrency, exchangeRate: exchangeRate,
+      snapshotDate: snapshotDate, individualValues: .includePartial)
+  }
+
+  private static func assetValueConversion(
+    for assetValues: [SnapshotAssetValue],
+    displayCurrency: String,
+    exchangeRate: ExchangeRate?,
+    snapshotDate: Date,
+    individualValues: IndividualAssetValues
+  ) -> AssetValueConversion {
     let display = displayCurrency.lowercased()
-    // SwiftData relationship order is unspecified. Keep summation stable across reloads.
-    let assetValues = (snapshot.assetValues ?? []).sorted {
-      ($0.asset?.id.uuidString ?? "") < ($1.asset?.id.uuidString ?? "")
-    }
-    var nativeTotals: [String: Decimal] = [:]
-    var requiredCurrencies = Set<String>()
-
-    for assetValue in assetValues {
-      let currency = effectiveCurrency(
-        assetValue.asset?.currency,
-        displayCurrency: display)
-      nativeTotals[currency, default: 0] += assetValue.marketValue
-      if currency != display { requiredCurrencies.insert(currency) }
-    }
-
-    let status = conversionStatus(
-      requiredCurrencies: requiredCurrencies,
-      displayCurrency: display,
-      exchangeRate: exchangeRate,
-      snapshotDate: snapshot.date
-    )
-    guard status.isComplete else {
-      return CurrencyConversionReport(
-        convertedTotal: nil,
-        nativeTotals: nativeTotals,
-        status: status
+    // SwiftData relationship order is unspecified. Read each sort key once.
+    let entries = assetValues.map { value in
+      let asset = value.asset
+      return (
+        value: value, sortKey: asset?.id.uuidString ?? "",
+        currency: effectiveCurrency(asset?.currency, displayCurrency: display),
+        amount: value.marketValue
       )
-    }
+    }.sorted { $0.sortKey < $1.sortKey }
 
-    let convertedTotal = assetValues.reduce(Decimal(0)) { total, assetValue in
-      let currency = effectiveCurrency(
-        assetValue.asset?.currency,
-        displayCurrency: display)
-      let converted =
-        convert(
-          value: assetValue.marketValue,
-          from: currency,
-          to: display,
-          using: exchangeRate,
-          forSnapshotDate: snapshot.date
-        ) ?? 0
-      return total + converted
+    var nativeTotals: [String: Decimal] = [:]
+    for entry in entries {
+      nativeTotals[entry.currency, default: 0] += entry.amount
     }
+    let requiredCurrencies = Set(nativeTotals.keys).subtracting([display])
+    let rate = matchingRate(exchangeRate, for: snapshotDate, requiredCurrencies: requiredCurrencies)
+    let status = conversionStatus(
+      requiredCurrencies: requiredCurrencies, displayCurrency: display, matchingRate: rate)
 
-    return CurrencyConversionReport(
-      convertedTotal: convertedTotal,
-      nativeTotals: nativeTotals,
-      status: status
-    )
+    var convertedValues: [ObjectIdentifier: Decimal] = [:]
+    var convertedTotal: Decimal?
+    if status == .notNeeded && individualValues == .discard {
+      convertedTotal = nativeTotals[display] ?? 0
+    } else if status.isComplete || individualValues == .includePartial {
+      var total: Decimal = 0
+      for entry in entries {
+        let converted =
+          entry.currency == display
+          ? entry.amount : rate?.convert(value: entry.amount, from: entry.currency, to: display)
+        if let converted {
+          if status.isComplete { total += converted }
+          if individualValues != .discard {
+            convertedValues[ObjectIdentifier(entry.value)] = converted
+          }
+        }
+      }
+      if status.isComplete { convertedTotal = total }
+    }
+    return AssetValueConversion(
+      report: CurrencyConversionReport(
+        convertedTotal: convertedTotal, nativeTotals: nativeTotals, status: status),
+      convertedValues: convertedValues)
   }
 
   static func netCashFlowReport(
@@ -140,12 +169,10 @@ enum CurrencyConversionService {
       if currency != display { requiredCurrencies.insert(currency) }
     }
 
+    let rate = matchingRate(
+      exchangeRate, for: snapshot.date, requiredCurrencies: requiredCurrencies)
     let status = conversionStatus(
-      requiredCurrencies: requiredCurrencies,
-      displayCurrency: display,
-      exchangeRate: exchangeRate,
-      snapshotDate: snapshot.date
-    )
+      requiredCurrencies: requiredCurrencies, displayCurrency: display, matchingRate: rate)
     guard status.isComplete else {
       return CurrencyConversionReport(
         convertedTotal: nil,
@@ -157,14 +184,9 @@ enum CurrencyConversionService {
     let convertedTotal = operations.reduce(Decimal(0)) { total, operation in
       let currency = effectiveCurrency(operation.currency, displayCurrency: display)
       let converted =
-        convert(
-          value: operation.amount,
-          from: currency,
-          to: display,
-          using: exchangeRate,
-          forSnapshotDate: snapshot.date
-        ) ?? 0
-      return total + converted
+        currency == display
+        ? operation.amount : rate?.convert(value: operation.amount, from: currency, to: display)
+      return total + (converted ?? 0)
     }
 
     return CurrencyConversionReport(
@@ -179,14 +201,24 @@ enum CurrencyConversionService {
     displayCurrency: String,
     exchangeRate: ExchangeRate?
   ) -> CurrencyConversionStatus {
-    CurrencyConversionStatus.merged([
-      totalValueReport(
-        for: snapshot, displayCurrency: displayCurrency, exchangeRate: exchangeRate
-      ).status,
-      netCashFlowReport(
-        for: snapshot, displayCurrency: displayCurrency, exchangeRate: exchangeRate
-      ).status,
-    ])
+    let display = displayCurrency.lowercased()
+    let required = requiredCurrencies(for: snapshot, displayCurrency: display)
+    let rate = matchingRate(exchangeRate, for: snapshot.date, requiredCurrencies: required)
+    return conversionStatus(
+      requiredCurrencies: required, displayCurrency: display, matchingRate: rate)
+  }
+
+  static func requiredCurrencies(for snapshot: Snapshot, displayCurrency: String) -> Set<String> {
+    let display = displayCurrency.lowercased()
+    var currencies = Set<String>()
+    for value in snapshot.assetValues ?? [] {
+      currencies.insert(effectiveCurrency(value.asset?.currency, displayCurrency: display))
+    }
+    for operation in snapshot.cashFlowOperations ?? [] {
+      currencies.insert(effectiveCurrency(operation.currency, displayCurrency: display))
+    }
+    currencies.remove(display)
+    return currencies
   }
 
   static func nativeTotals(
@@ -197,23 +229,24 @@ enum CurrencyConversionService {
       .nativeTotals
   }
 
+  private static func matchingRate(
+    _ exchangeRate: ExchangeRate?, for date: Date, requiredCurrencies: Set<String>
+  ) -> ExchangeRate? {
+    guard !requiredCurrencies.isEmpty, let exchangeRate, exchangeRate.matchesDate(date)
+    else { return nil }
+    return exchangeRate
+  }
+
   private static func conversionStatus(
     requiredCurrencies: Set<String>,
     displayCurrency: String,
-    exchangeRate: ExchangeRate?,
-    snapshotDate: Date
+    matchingRate: ExchangeRate?
   ) -> CurrencyConversionStatus {
     guard !requiredCurrencies.isEmpty else { return .notNeeded }
-    guard let exchangeRate else {
+    guard let matchingRate, matchingRate.baseCurrency.lowercased() == displayCurrency else {
       return .missingRates(requiredCurrencies.sorted())
     }
-    guard exchangeRate.baseCurrency.lowercased() == displayCurrency else {
-      return .missingRates(requiredCurrencies.sorted())
-    }
-    guard exchangeRate.matchesDate(snapshotDate) else {
-      return .missingRates(requiredCurrencies.sorted())
-    }
-    let missing = exchangeRate.missingCurrencies(requiredCurrencies)
+    let missing = matchingRate.missingCurrencies(requiredCurrencies)
     return missing.isEmpty ? .applied : .missingRates(missing)
   }
 
@@ -314,25 +347,22 @@ enum CurrencyConversionService {
     displayCurrency: String,
     exchangeRate: ExchangeRate?
   ) -> [String: Decimal]? {
-    guard
-      totalValueReport(
-        for: snapshot, displayCurrency: displayCurrency, exchangeRate: exchangeRate
-      ).status.isComplete
-    else { return nil }
-
     let assetValues = snapshot.assetValues ?? []
+    let conversion = assetValueConversion(
+      for: assetValues, displayCurrency: displayCurrency, exchangeRate: exchangeRate,
+      snapshotDate: snapshot.date, individualValues: .completeOnly)
+    return categoryValues(for: assetValues, conversion: conversion)
+  }
+
+  static func categoryValues(
+    for assetValues: [SnapshotAssetValue], conversion: AssetValueConversion
+  ) -> [String: Decimal]? {
+    guard conversion.report.status.isComplete else { return nil }
+
     var result: [String: Decimal] = [:]
     for assetValue in assetValues {
       let categoryName = assetValue.asset?.category?.name ?? ""
-      let currency = effectiveCurrency(assetValue.asset?.currency, displayCurrency: displayCurrency)
-      let converted =
-        convert(
-          value: assetValue.marketValue,
-          from: currency,
-          to: displayCurrency,
-          using: exchangeRate,
-          forSnapshotDate: snapshot.date
-        ) ?? 0
+      let converted = conversion.convertedValues[ObjectIdentifier(assetValue)] ?? 0
       result[categoryName, default: 0] += converted
     }
     return result

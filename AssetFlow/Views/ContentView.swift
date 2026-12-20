@@ -82,25 +82,18 @@ enum SidebarSection: String, CaseIterable, Identifiable {
   }
 }
 
-// MARK: - ContentView
-
 /// Root navigation shell with sidebar and detail pane.
-///
-/// Provides an 8-section sidebar (Dashboard, Snapshots, Assets, Categories,
-/// Platforms, Rebalancing, New Snapshot, Import CSV) with list-detail splits for
-/// Snapshots, Assets, and Categories. Manages import discard confirmation and
-/// post-import navigation to the created snapshot.
 struct ContentView: View {
   @Environment(\.modelContext) private var modelContext
   @AppLocked private var isAppLocked
-  @Query private var querySnapshots: [Snapshot]
-  @Query private var queryPlatforms: [Platform]
-  @Query private var queryAssets: [Asset]
-  @Query private var queryAssetGroups: [AssetGroupRecord]
-  @Query private var queryCategories: [Category]
-  @Query private var querySnapshotAssetValues: [SnapshotAssetValue]
-  @Query private var queryCashFlowOperations: [CashFlowOperation]
-  @Query private var queryExchangeRates: [ExchangeRate]
+
+  let revision: ModelQueryRevision
+  let goalRateRequestID: String
+  let querySnapshots: [Snapshot]
+  let queryPlatforms: [Platform]
+  let queryAssets: [Asset]
+  let queryAssetGroups: [AssetGroupRecord]
+  let queryCategories: [Category]
 
   #if DEBUG
     @State private var selectedSection: SidebarSection? =
@@ -132,7 +125,6 @@ struct ContentView: View {
   @State private var isNavigatingHistory = false
 
   var body: some View {
-    let revision = modelQueryRevision
     NavigationSplitView(columnVisibility: .constant(.all)) {
       sidebar
         .navigationTitle("AssetFlow")
@@ -161,7 +153,7 @@ struct ContentView: View {
     .onChange(of: revision) {
       scheduleQueryReconciliation()
     }
-    .onChange(of: bulkEntryQueryRevision) {
+    .onChange(of: revision.bulkEntry) {
       bulkEntryViewModel?.markSourceDataStale()
     }
     .onChange(of: isAppLocked) {
@@ -334,41 +326,6 @@ struct ContentView: View {
     }
     .legacySidebarBackground()
     .tint(Color.accentColor.opacity(0.9))
-  }
-
-  private var goalRateRequestID: String {
-    let display = SettingsService.shared.mainCurrency
-    let currencies = CategoryGoalAssessmentService.requiredCurrencies(
-      categories: queryCategories, displayCurrency: display
-    ).sorted().joined(separator: ",")
-    let snapshots = querySnapshots.map {
-      "\(ObjectIdentifier($0))-\($0.date.timeIntervalSince1970)"
-    }.sorted().joined(separator: ",")
-    let recordedCurrencies = Set(
-      queryAssets.map(\.currency) + queryCashFlowOperations.map(\.currency)
-    ).sorted().joined(separator: ",")
-    return "\(display)|\(currencies)|\(snapshots)|\(recordedCurrencies)"
-  }
-
-  private var modelQueryRevision: ModelQueryRevision {
-    ModelQueryRevision(
-      snapshots: querySnapshots,
-      assets: queryAssets,
-      platforms: queryPlatforms,
-      categories: queryCategories,
-      assetGroups: queryAssetGroups,
-      snapshotAssetValues: querySnapshotAssetValues,
-      cashFlowOperations: queryCashFlowOperations,
-      exchangeRates: queryExchangeRates)
-  }
-
-  private var bulkEntryQueryRevision: ModelQueryRevision {
-    ModelQueryRevision(
-      snapshots: querySnapshots,
-      assets: queryAssets,
-      platforms: queryPlatforms,
-      categories: queryCategories,
-      snapshotAssetValues: querySnapshotAssetValues)
   }
 
   private func scheduleQueryReconciliation() {

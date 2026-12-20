@@ -41,6 +41,107 @@ struct ObservedRefreshRegressionTests {
     for _ in 0..<100 { await Task.yield() }
   }
 
+  @Test("Editing a snapshot balance does not refetch snapshot list membership")
+  func snapshotBalanceDoesNotRefetchList() async {
+    let container = TestDataManager.createInMemoryContainer()
+    let context = container.mainContext
+    let snapshot = Snapshot(date: Date())
+    let value = SnapshotAssetValue(marketValue: 100)
+    value.snapshot = snapshot
+    context.insert(snapshot)
+    context.insert(value)
+    let fetcher = CountingFetcher(context)
+    let viewModel = SnapshotListViewModel(modelContext: context, fetcher: fetcher)
+    viewModel.loadSnapshots()
+    let initialFetches = fetcher.calls
+
+    value.marketValue = 250
+    await settle()
+
+    #expect(fetcher.calls == initialFetches)
+    #expect(viewModel.snapshots.map(\.id) == [snapshot.id])
+    _ = container.mainContext
+  }
+
+  @Test("A balance or rate change refreshes only the affected visible snapshot row")
+  func snapshotRowRefreshFollowsItsStoreRevision() async {
+    let container = TestDataManager.createInMemoryContainer()
+    let context = container.mainContext
+    let first = Snapshot(date: Date(timeIntervalSince1970: 1_000))
+    let second = Snapshot(date: Date(timeIntervalSince1970: 100_000))
+    let asset = Asset(name: "Cash")
+    asset.currency = "eur"
+    let balance = SnapshotAssetValue(marketValue: 100)
+    balance.asset = asset
+    balance.snapshot = first
+    let otherBalance = SnapshotAssetValue(marketValue: 200)
+    otherBalance.asset = asset
+    otherBalance.snapshot = second
+    let rate = ExchangeRate(
+      baseCurrency: "usd", ratesJSON: Data("{\"eur\":0.8}".utf8), fetchDate: first.date)
+    rate.snapshot = first
+    context.insert(first)
+    context.insert(second)
+    context.insert(asset)
+    context.insert(balance)
+    context.insert(otherBalance)
+    context.insert(rate)
+
+    // Keep the row computations independent of model observation to exercise the fallback alone.
+    let list = SnapshotListViewModel(modelContext: context)
+    let firstData = list.snapshotRowData(for: first)
+    let secondData = list.snapshotRowData(for: second)
+    var firstComputations = 0
+    var secondComputations = 0
+    let firstRow = SnapshotRowViewModel {
+      firstComputations += 1
+      return firstData
+    }
+    let secondRow = SnapshotRowViewModel {
+      secondComputations += 1
+      return secondData
+    }
+    firstRow.appear()
+    secondRow.appear()
+
+    func revision() -> ModelQueryRevision {
+      ModelQueryRevision(
+        snapshots: [first, second], assets: [asset], snapshotAssetValues: [balance, otherBalance],
+        exchangeRates: [rate])
+    }
+
+    func refreshRows(from old: ModelQueryRevision, to new: ModelQueryRevision) {
+      for (snapshot, row) in [(first, firstRow), (second, secondRow)] {
+        if old.snapshotRow(for: snapshot.id) != new.snapshotRow(for: snapshot.id) {
+          row.requestRefresh()
+        }
+      }
+    }
+
+    let initial = revision()
+    balance.marketValue = 250
+    let afterBalance = revision()
+    refreshRows(from: initial, to: afterBalance)
+    await settle()
+    #expect(firstComputations == 2)
+    #expect(secondComputations == 1)
+
+    rate.updateRates(
+      baseCurrency: "usd", ratesJSON: Data("{\"eur\":0.9}".utf8), fetchDate: first.date)
+    let afterRate = revision()
+    refreshRows(from: afterBalance, to: afterRate)
+    await settle()
+    #expect(firstComputations == 3)
+    #expect(secondComputations == 1)
+
+    asset.currency = "usd"
+    refreshRows(from: afterRate, to: revision())
+    await settle()
+    #expect(firstComputations == 4)
+    #expect(secondComputations == 2)
+    _ = container.mainContext
+  }
+
   @Test("Repeated category loads settle and later minimum changes still refresh")
   func categoryReloads() async throws {
     let container = TestDataManager.createInMemoryContainer()
@@ -116,12 +217,14 @@ struct ObservedRefreshRegressionTests {
     let assetList = AssetListViewModel(modelContext: context, fetcher: fetcher)
     let assetDetail = AssetDetailViewModel(asset: asset, modelContext: context, fetcher: fetcher)
     let snapshotList = SnapshotListViewModel(modelContext: context, fetcher: fetcher)
+    let snapshotRow = SnapshotRowViewModel { snapshotList.snapshotRowData(for: snapshot) }
+    snapshotRow.appear()
     let snapshotDetail = SnapshotDetailViewModel(
       snapshot: snapshot, modelContext: context, fetcher: fetcher)
     let loads: [() -> Void] = [
       dashboard.loadData, platformList.loadPlatforms, platformDetail.loadData,
       rebalancing.loadRebalancing, assetList.loadAssets, assetDetail.loadValueHistory,
-      snapshotList.loadRowData, snapshotDetail.loadData,
+      snapshotList.loadSnapshots, snapshotDetail.loadData,
     ]
     for load in loads {
       fetcher.calls = 0
@@ -139,7 +242,7 @@ struct ObservedRefreshRegressionTests {
     #expect(rebalancing.totalPortfolioValue == 250)
     #expect(assetDetail.valueHistory.first?.marketValue == 250)
     #expect(assetList.groups.flatMap(\.assets).first?.latestValue == 250)
-    #expect(snapshotList.rowDataMap[snapshot.id]?.totalValue == 250)
+    #expect(snapshotRow.data?.totalValue == 250)
     #expect(snapshotDetail.totalValue == 250)
     #expect(fetcher.calls < 50)
 
@@ -167,16 +270,21 @@ struct ObservedRefreshRegressionTests {
     #expect(rebalancing.totalPortfolioValue == 400)
     #expect(assetList.groups.flatMap(\.assets).first?.latestValue == 400)
     #expect(assetDetail.valueHistory.last?.marketValue == 400)
-    #expect(snapshotList.rowDataMap[newSnapshot.id]?.totalValue == 400)
+    #expect(snapshotList.snapshots.first?.id == newSnapshot.id)
+    let newRow = SnapshotRowViewModel { snapshotList.snapshotRowData(for: newSnapshot) }
+    #expect(newRow.data == nil)
+    newRow.appear()
+    #expect(newRow.data?.totalValue == 400)
     #expect(snapshotDetail.totalValue == 250)  // remains bound to its original snapshot
     #expect(fetcher.calls < 50)
     fetcher.calls = 0
+    newRow.disappear()
     context.delete(newSnapshot)
     for request in requests { request() }
     await settle()
     #expect(dashboard.totalPortfolioValue == 250)
     #expect(rebalancing.totalPortfolioValue == 250)
-    #expect(snapshotList.rowDataMap[newSnapshot.id] == nil)
+    #expect(snapshotList.snapshots.map(\.id) == [snapshot.id])
     #expect(fetcher.calls < 50)
     _ = container.mainContext
   }

@@ -345,24 +345,8 @@ final class ExchangeRateService: @unchecked Sendable {
     let goalCurrencies = CategoryGoalAssessmentService.requiredCurrencies(
       categories: categories, displayCurrency: display)
     for snapshot in snapshots {
-      // Check if any assets or cash flows use a different currency
-      let assetValues = snapshot.assetValues ?? []
-      let cashFlows = snapshot.cashFlowOperations ?? []
-
       let requiredCurrencies = goalCurrencies.union(
-        Set(
-          assetValues.compactMap { value -> String? in
-            let currency =
-              value.asset?.currency
-              .trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
-            return currency.isEmpty || currency == display ? nil : currency
-          }
-            + cashFlows.compactMap { operation -> String? in
-              let currency = operation.currency
-                .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-              return currency.isEmpty || currency == display ? nil : currency
-            }
-        ))
+        CurrencyConversionService.requiredCurrencies(for: snapshot, displayCurrency: display))
 
       guard !requiredCurrencies.isEmpty else {
         results.append(ExchangeRateFetchResult(snapshotID: snapshot.id, status: .notNeeded))

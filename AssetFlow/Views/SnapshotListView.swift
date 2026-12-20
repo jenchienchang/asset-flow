@@ -28,9 +28,7 @@ struct SnapshotListView: View {
   @Binding var selectedSnapshot: Snapshot?
   @AppLocked private var isAppLocked
 
-  // The query is used only to invalidate the throwing view-model load when
-  // SwiftData changes. Its result is never used as display or mutation data.
-  @Query(sort: \Snapshot.date, order: .reverse) private var querySnapshots: [Snapshot]
+  @Environment(\.storeRevision) private var storeRevision
 
   @Binding var showNewSnapshotSheet: Bool
   @State private var snapshotToDelete: Snapshot?
@@ -56,20 +54,24 @@ struct SnapshotListView: View {
 
   var body: some View {
     Group {
-      if case .failed(let message) = viewModel.loadState {
+      switch viewModel.loadState {
+      case .idle, .loading:
+        ProgressView()
+
+      case .failed(let message):
         DataLoadErrorView(message: message) {
-          viewModel.loadRowData()
+          viewModel.loadSnapshots()
         }
-      } else if viewModel.snapshots.isEmpty {
-        emptyState
-          .transition(.opacity)
-      } else {
-        snapshotList
-          .transition(.opacity)
+
+      case .loaded:
+        if viewModel.snapshots.isEmpty {
+          emptyState
+        } else {
+          snapshotList
+        }
       }
     }
     .navigationTitle("Snapshots")
-    .animation(AnimationConstants.standard, value: viewModel.snapshots.isEmpty)
     .toolbar {
       if !isAppLocked {
         ToolbarItem(placement: .automatic) {
@@ -84,20 +86,27 @@ struct SnapshotListView: View {
         }
       }
     }
-    .refreshOnStoreChanges { viewModel.requestRefresh() }
-    .onAppear {
-      viewModel.loadRowData()
+    .task {
+      guard !Task.isCancelled else { return }
+      viewModel.loadSnapshots()
     }
-    .onChange(of: querySnapshots) {
+    .onChange(of: storeRevision?.snapshots) {
       viewModel.requestRefresh()
-      selectedSnapshot = ModelSelectionResolver.resolve(
-        selectedSnapshot, among: querySnapshots, id: \.id)
+    }
+    .background {
+      if storeRevision == nil {
+        StandaloneSnapshotQueryObserver { snapshots in
+          viewModel.requestRefresh()
+          selectedSnapshot = ModelSelectionResolver.resolve(
+            selectedSnapshot, among: snapshots, id: \.id)
+        }
+      }
     }
     .sheet(isPresented: $showNewSnapshotSheet) {
       NewSnapshotSheet(
         viewModel: viewModel,
         onCreate: { snapshot in
-          viewModel.loadRowData()
+          viewModel.loadSnapshots()
           selectedSnapshot = snapshot
         },
         onBulkEntry: { date in
@@ -117,7 +126,7 @@ struct SnapshotListView: View {
         if selectedSnapshot?.id == snapshot.id {
           selectedSnapshot = nil
         }
-        viewModel.loadRowData()
+        viewModel.loadSnapshots()
       }
       Button("Cancel", role: .cancel) {}
     } message: { snapshot in
@@ -140,9 +149,8 @@ struct SnapshotListView: View {
   // MARK: - Snapshot List
 
   private var groupedSnapshots: [(bucket: SnapshotTimeBucket, snapshots: [Snapshot])] {
-    let grouped = Dictionary(grouping: viewModel.snapshots) {
-      SnapshotTimeBucket.bucket(for: $0.date)
-    }
+    let bucketForDate = SnapshotTimeBucket.classifier()
+    let grouped = Dictionary(grouping: viewModel.snapshots) { bucketForDate($0.date) }
     return SnapshotTimeBucket.allCases.compactMap { bucket in
       guard let items = grouped[bucket], !items.isEmpty else { return nil }
       return (bucket: bucket, snapshots: items)
@@ -163,8 +171,12 @@ struct SnapshotListView: View {
       ForEach(groupedSnapshots, id: \.bucket) { group in
         Section(isExpanded: sectionBinding(for: group.bucket)) {
           ForEach(group.snapshots) { snapshot in
-            snapshotRow(snapshot)
-              .tag(snapshot)
+            SnapshotListRow(snapshot: snapshot, listViewModel: viewModel) {
+              snapshotToDelete = snapshot
+              showDeleteConfirmation = true
+            }
+            .id(ObjectIdentifier(snapshot))
+            .tag(snapshot)
           }
         } header: {
           Text(group.bucket.localizedName)
@@ -183,10 +195,53 @@ struct SnapshotListView: View {
     showDeleteConfirmation = true
   }
 
-  private func snapshotRow(_ snapshot: Snapshot) -> some View {
-    let rowData = viewModel.rowDataMap[snapshot.id]
+  // MARK: - Empty State
 
-    return HStack {
+  private var emptyState: some View {
+    ContentUnavailableView {
+      Label("No Snapshots", systemImage: "calendar")
+    } description: {
+      Text("No snapshots yet. Create your first snapshot or import a CSV to get started.")
+    } actions: {
+      Button("New Snapshot") {
+        showNewSnapshotSheet = true
+      }
+      Button("Import CSV") {
+        onNavigateToImport?()
+      }
+    }
+  }
+
+}
+
+/// Supplies membership changes when the list is used outside the app shell.
+private struct StandaloneSnapshotQueryObserver: View {
+  @Query(sort: \Snapshot.date, order: .reverse) private var snapshots: [Snapshot]
+  let onChange: ([Snapshot]) -> Void
+
+  var body: some View {
+    Color.clear.onChange(of: snapshots) { _, snapshots in onChange(snapshots) }
+  }
+}
+
+private struct SnapshotListRow: View {
+  @Environment(\.storeRevision) private var storeRevision
+  @AppLocked private var isAppLocked
+  @State private var viewModel: SnapshotRowViewModel
+  let snapshot: Snapshot
+  let onDelete: () -> Void
+
+  init(snapshot: Snapshot, listViewModel: SnapshotListViewModel, onDelete: @escaping () -> Void) {
+    self.snapshot = snapshot
+    self.onDelete = onDelete
+    _viewModel = State(
+      wrappedValue: SnapshotRowViewModel { listViewModel.snapshotRowData(for: snapshot) })
+  }
+
+  var body: some View {
+    let rowData = viewModel.data
+
+    HStack {
       VStack(alignment: .leading, spacing: 2) {
         Text(snapshot.date.settingsFormatted())
           .font(.body)
@@ -208,12 +263,9 @@ struct SnapshotListView: View {
           }
 
           if rowData.conversionStatus.isComplete {
-            Text(
-              rowData.totalValue.formatted(
-                currency: SettingsService.shared.mainCurrency)
-            )
-            .font(.body)
-            .monospacedDigit()
+            Text(rowData.totalValue.formatted(currency: rowData.displayCurrency))
+              .font(.body)
+              .monospacedDigit()
           } else {
             Image(systemName: "exclamationmark.triangle.fill")
               .foregroundStyle(.orange)
@@ -243,11 +295,18 @@ struct SnapshotListView: View {
         }
       }
     }
+    .task {
+      guard !Task.isCancelled else { return }
+      viewModel.appear()
+    }
+    .onDisappear { viewModel.disappear() }
+    .onChange(of: storeRevision?.snapshotRow(for: snapshot.id)) {
+      viewModel.requestRefresh()
+    }
     .contextMenu {
       Button("Delete", role: .destructive) {
         guard !isAppLocked else { return }
-        snapshotToDelete = snapshot
-        showDeleteConfirmation = true
+        onDelete()
       }
       .disabled(isAppLocked)
     }
@@ -278,24 +337,6 @@ struct SnapshotListView: View {
       }
     }
   }
-
-  // MARK: - Empty State
-
-  private var emptyState: some View {
-    ContentUnavailableView {
-      Label("No Snapshots", systemImage: "calendar")
-    } description: {
-      Text("No snapshots yet. Create your first snapshot or import a CSV to get started.")
-    } actions: {
-      Button("New Snapshot") {
-        showNewSnapshotSheet = true
-      }
-      Button("Import CSV") {
-        onNavigateToImport?()
-      }
-    }
-  }
-
 }
 
 // MARK: - New Snapshot Sheet

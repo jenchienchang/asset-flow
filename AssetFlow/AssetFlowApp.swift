@@ -302,7 +302,7 @@ struct AssetFlowApp: App {
   var body: some Scene {
     WindowGroup {
       ZStack {
-        ContentView()
+        PortfolioStoreView()
         if authService.isLocked {
           LockScreenView(authService: authService)
             .transition(.opacity)

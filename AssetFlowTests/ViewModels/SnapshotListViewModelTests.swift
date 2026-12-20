@@ -419,10 +419,10 @@ struct SnapshotListViewModelTests {
     #expect(rowData.assetCount == 1)
   }
 
-  // MARK: - Row Data Map
+  // MARK: - Snapshot Loading
 
-  @Test("loadRowData returns snapshots newest first")
-  func loadRowDataReturnsSnapshotsNewestFirst() throws {
+  @Test("loadSnapshots returns snapshots newest first")
+  func loadSnapshotsReturnsSnapshotsNewestFirst() throws {
     let container = TestDataManager.createInMemoryContainer()
     let context = container.mainContext
     let viewModel = createViewModel(context: context)
@@ -434,39 +434,20 @@ struct SnapshotListViewModelTests {
     context.insert(newest)
     context.insert(middle)
 
-    viewModel.loadRowData()
+    viewModel.loadSnapshots()
 
     #expect(viewModel.snapshots.map(\.date) == [newest.date, middle.date, oldest.date])
   }
 
-  @Test("loadAllSnapshotRowData returns empty map when no snapshots exist")
-  func loadAllSnapshotRowDataEmptyContext() throws {
+  @Test("loadSnapshots succeeds with an empty list when no snapshots exist")
+  func loadSnapshotsEmptyContext() {
     let container = TestDataManager.createInMemoryContainer()
-    let context = container.mainContext
-    let viewModel = createViewModel(context: context)
+    let viewModel = createViewModel(context: container.mainContext)
 
-    let rowDataMap = try viewModel.loadAllSnapshotRowData()
+    viewModel.loadSnapshots()
 
-    #expect(rowDataMap.isEmpty)
-  }
-
-  @Test("loadAllSnapshotRowData keys results by snapshot UUID")
-  func loadAllSnapshotRowDataKeyedByUUID() throws {
-    let container = TestDataManager.createInMemoryContainer()
-    let context = container.mainContext
-    let viewModel = createViewModel(context: context)
-
-    let snap = Snapshot(date: makeDate(year: 2025, month: 6, day: 1))
-    context.insert(snap)
-    let (_, _) = createAssetWithValue(
-      name: "AAPL", platform: "Firstrade", marketValue: 5000,
-      snapshot: snap, context: context)
-
-    let rowDataMap = try viewModel.loadAllSnapshotRowData()
-
-    #expect(rowDataMap.count == 1)
-    #expect(rowDataMap[snap.id] != nil)
-    #expect(rowDataMap[snap.id]?.totalValue == Decimal(5000))
+    #expect(viewModel.loadState == .loaded)
+    #expect(viewModel.snapshots.isEmpty)
   }
 
   // MARK: - Zero-Value Assets

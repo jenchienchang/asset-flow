@@ -88,6 +88,10 @@ enum SnapshotTimeBucket: Int, CaseIterable, Hashable {
   }
 
   static func bucket(for date: Date, relativeTo now: Date = Date()) -> SnapshotTimeBucket {
+    classifier(relativeTo: now)(date)
+  }
+
+  static func classifier(relativeTo now: Date = Date()) -> (Date) -> SnapshotTimeBucket {
     let calendar = Calendar.current
     guard
       let startOfCurrentMonth = calendar.date(
@@ -98,20 +102,21 @@ enum SnapshotTimeBucket: Int, CaseIterable, Hashable {
         byAdding: .month, value: -6, to: startOfCurrentMonth),
       let oneYearAgo = calendar.date(
         byAdding: .year, value: -1, to: startOfCurrentMonth)
-    else { return .older }
+    else { return { _ in .older } }
 
-    if date >= startOfCurrentMonth { return .thisMonth }
-    if date >= threeMonthsAgo { return .past3Months }
-    if date >= sixMonthsAgo { return .past6Months }
-    if date >= oneYearAgo { return .pastYear }
-
-    return .older
+    return { date in
+      if date >= startOfCurrentMonth { return .thisMonth }
+      if date >= threeMonthsAgo { return .past3Months }
+      if date >= sixMonthsAgo { return .past6Months }
+      if date >= oneYearAgo { return .pastYear }
+      return .older
+    }
   }
 }
 
 /// Data for a snapshot list row.
 struct SnapshotRowData {
-  let date: Date
+  let displayCurrency: String
   let totalValue: Decimal
   let platforms: [String]
   let assetCount: Int
@@ -141,9 +146,7 @@ class SnapshotListViewModel {
   private let settingsService: SettingsService
   private let authentication: AuthenticationService
 
-  /// Pre-computed row data for all snapshots, keyed by snapshot ID.
   var snapshots: [Snapshot] = []
-  var rowDataMap: [UUID: SnapshotRowData] = [:]
   var loadState: DataLoadState = .idle
 
   init(
@@ -160,30 +163,27 @@ class SnapshotListViewModel {
 
   /// Coalesces source-observation and query notifications before refreshing.
   func requestRefresh() {
-    refresh.request { [weak self] in self?.loadRowData() }
+    refresh.request { [weak self] in self?.loadSnapshots() }
   }
 
-  // MARK: - Row Data Loading
+  // MARK: - Snapshot Loading
 
-  /// Loads row data for all snapshots with observation tracking.
-  ///
-  /// Uses `ObservedRefresh` to track source reads and publish derived results. Any `@Observable`/`@Model`
-  /// property change (e.g. currency, asset values) automatically triggers a reload.
-  func loadRowData() {
+  /// Loads the ordered snapshot list. Visible rows observe their own summaries.
+  func loadSnapshots() {
     refresh.perform {
-      performLoadRowData()
+      performLoadSnapshots()
     } reload: { [weak self] in
-      self?.loadRowData()
+      self?.loadSnapshots()
     }
   }
 
-  private func performLoadRowData() {
+  private func performLoadSnapshots() {
     do {
       let loadedSnapshots = try fetchAllSnapshots()
-      let loadedRowData = buildAllSnapshotRowData(for: loadedSnapshots)
+      // A date edit can reorder an existing snapshot without changing the query's membership.
+      for snapshot in loadedSnapshots { _ = snapshot.date }
       refresh.publish {
         self.snapshots = loadedSnapshots
-        self.rowDataMap = loadedRowData
         self.loadState = .loaded
       }
     } catch {
@@ -273,25 +273,8 @@ class SnapshotListViewModel {
 
   // MARK: - Row Data
 
-  /// Computes row data for all snapshots in a single batch.
-  func loadAllSnapshotRowData() throws -> [UUID: SnapshotRowData] {
-    buildAllSnapshotRowData(for: try fetchAllSnapshots())
-  }
-
-  private func buildAllSnapshotRowData(for snapshots: [Snapshot]) -> [UUID: SnapshotRowData] {
-    var result: [UUID: SnapshotRowData] = [:]
-    for snapshot in snapshots {
-      result[snapshot.id] = buildRowData(for: snapshot)
-    }
-    return result
-  }
-
   /// Computes row data for a single snapshot.
   func snapshotRowData(for snapshot: Snapshot) -> SnapshotRowData {
-    buildRowData(for: snapshot)
-  }
-
-  private func buildRowData(for snapshot: Snapshot) -> SnapshotRowData {
     let directValues = snapshot.assetValues ?? []
 
     let displayCurrency = settingsService.mainCurrency
@@ -300,19 +283,27 @@ class SnapshotListViewModel {
       exchangeRate: snapshot.exchangeRate)
     let totalValue = report.convertedTotal ?? 0
 
-    let records = directValues.compactMap { $0.asset?.platformRecord }
-    let uniquePlatforms = Dictionary(
-      records.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-    var platforms = uniquePlatforms.values.map(\.name)
-    if directValues.contains(where: { $0.asset != nil && $0.asset?.platformRecord == nil }) {
+    var platformNames: [UUID: String] = [:]
+    var hasUnassignedAsset = false
+    var hasZeroValueAssets = false
+    for value in directValues {
+      if value.marketValue == 0 { hasZeroValueAssets = true }
+      if let asset = value.asset {
+        if let platform = asset.platformRecord {
+          platformNames[platform.id] = platform.name
+        } else {
+          hasUnassignedAsset = true
+        }
+      }
+    }
+    var platforms = Array(platformNames.values)
+    if hasUnassignedAsset {
       platforms.append("")
     }
     platforms.sort()
 
-    let hasZeroValueAssets = directValues.contains { $0.marketValue == 0 }
-
     return SnapshotRowData(
-      date: snapshot.date,
+      displayCurrency: displayCurrency,
       totalValue: totalValue,
       platforms: platforms,
       assetCount: directValues.count,
@@ -339,6 +330,44 @@ class SnapshotListViewModel {
       sav.snapshot = snapshot
       sav.asset = asset
       modelContext.insert(sav)
+    }
+  }
+}
+
+/// Observes only the models used by a visible snapshot row.
+@Observable
+@MainActor
+final class SnapshotRowViewModel {
+  @ObservationIgnored private let refresh = ObservedRefresh()
+  @ObservationIgnored private var isVisible = false
+  private let compute: () -> SnapshotRowData
+  private(set) var data: SnapshotRowData?
+
+  init(compute: @escaping () -> SnapshotRowData) {
+    self.compute = compute
+  }
+
+  func appear() {
+    isVisible = true
+    load()
+  }
+
+  func disappear() {
+    isVisible = false
+  }
+
+  func requestRefresh() {
+    guard isVisible else { return }
+    refresh.request { [weak self] in self?.load() }
+  }
+
+  private func load() {
+    guard isVisible else { return }
+    refresh.perform {
+      let data = compute()
+      refresh.publish { self.data = data }
+    } reload: { [weak self] in
+      self?.load()
     }
   }
 }

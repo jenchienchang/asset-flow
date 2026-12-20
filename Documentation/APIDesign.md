@@ -61,6 +61,8 @@ The Assets list and asset detail use the same portfolio-share calculation. It re
 
 The convenience `totalValue` and `netCashFlow` methods return `Decimal?`; `categoryValues` returns `[String: Decimal]?`. `convert(value:from:to:using:forSnapshotDate:) -> Decimal?` and `canConvert(from:to:using:forSnapshotDate:) -> Bool` require the rate date to match the snapshot when currencies differ. Aggregate reports additionally require the rate's base currency to match the display currency and coverage for every required currency. Callers must not replace a missing converted aggregate with a partial mixed-currency sum. Asset and cash-flow availability is computed independently.
 
+`assetValueConversion` returns the asset report alongside the available converted values for individual records. It keys those values by the loaded record instances, and category allocation can reuse the result when the aggregate is complete. `status(for:displayCurrency:exchangeRate:)` checks coverage from the required currency codes without calculating monetary totals.
+
 ### SnapshotSummaryService
 
 [`SnapshotSummaryService.swift`](../AssetFlow/Services/SnapshotSummaryService.swift) is `@MainActor`. Its snapshot fetch helpers accept either `ModelContext` or an injectable `ModelFetching`. Latest and latest-prior lookups use bounded fetch descriptors. Fetches throw `PersistenceError` on a SwiftData failure; an empty array or `nil` means a successful read found no matching snapshot.

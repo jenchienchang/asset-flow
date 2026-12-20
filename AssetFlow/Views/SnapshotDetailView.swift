@@ -117,7 +117,7 @@ struct SnapshotDetailView: View {
     Section {
       if viewModel.totalConversionStatus.isComplete {
         LabeledContent("Total Value") {
-          Text(viewModel.totalValue.formatted(currency: SettingsService.shared.mainCurrency))
+          Text(viewModel.totalValue.formatted(currency: viewModel.loadedDisplayCurrency))
             .monospacedDigit()
         }
       } else {
@@ -130,7 +130,7 @@ struct SnapshotDetailView: View {
       if viewModel.cashFlowConversionStatus.isComplete {
         LabeledContent("Net Cash Flow") {
           HStack(spacing: 4) {
-            Text(viewModel.netCashFlow.formatted(currency: SettingsService.shared.mainCurrency))
+            Text(viewModel.netCashFlow.formatted(currency: viewModel.loadedDisplayCurrency))
               .monospacedDigit()
             Text("(\(viewModel.cashFlowOperations.count) operations)")
               .font(.caption)
@@ -234,7 +234,7 @@ struct SnapshotDetailView: View {
 
   @ViewBuilder
   private func assetRow(_ sav: SnapshotAssetValue, asset: Asset) -> some View {
-    let displayCurrency = SettingsService.shared.mainCurrency
+    let displayCurrency = viewModel.loadedDisplayCurrency
     let assetCurrency = asset.currency.isEmpty ? displayCurrency : asset.currency
     let isDifferentCurrency = assetCurrency != displayCurrency
 
@@ -277,16 +277,14 @@ struct SnapshotDetailView: View {
             .font(.body)
             .monospacedDigit()
         }
-        if isDifferentCurrency, let exchangeRate = viewModel.exchangeRate {
-          let converted = CurrencyConversionService.convert(
-            value: sav.marketValue, from: assetCurrency, to: displayCurrency,
-            using: exchangeRate, forSnapshotDate: viewModel.snapshot.date)
-          if let converted, converted != sav.marketValue {
-            Text("\u{2248} \(converted.formatted(currency: displayCurrency))")
-              .font(.caption)
-              .foregroundStyle(.secondary)
-              .monospacedDigit()
-          }
+        if isDifferentCurrency,
+          let converted = viewModel.convertedValue(for: sav),
+          converted != sav.marketValue
+        {
+          Text("\u{2248} \(converted.formatted(currency: displayCurrency))")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .monospacedDigit()
         }
       }
     }
@@ -332,7 +330,7 @@ struct SnapshotDetailView: View {
             Text(allocation.categoryName)
               .font(.body)
             Spacer()
-            Text(allocation.value.formatted(currency: SettingsService.shared.mainCurrency))
+            Text(allocation.value.formatted(currency: viewModel.loadedDisplayCurrency))
               .font(.body)
               .monospacedDigit()
             Text(allocation.percentage.formattedPercentage())
@@ -352,7 +350,7 @@ struct SnapshotDetailView: View {
 
   private var exchangeRateSection: some View {
     Section {
-      let baseCurrency = SettingsService.shared.mainCurrency
+      let baseCurrency = viewModel.loadedDisplayCurrency
 
       ForEach(viewModel.usedCurrencyCodes, id: \.self) { code in
         LabeledContent(code.uppercased()) {
@@ -394,14 +392,14 @@ struct SnapshotDetailView: View {
           let direction = operation.amount < 0 ? "outflow" : "inflow"
           let currency =
             operation.currency.isEmpty
-            ? SettingsService.shared.mainCurrency : operation.currency
+            ? viewModel.loadedDisplayCurrency : operation.currency
           let formatted = operation.amount.formatted(currency: currency)
           HStack {
             Text(operation.cashFlowDescription)
               .font(.body)
             Spacer()
             HStack(spacing: 4) {
-              if currency.lowercased() != SettingsService.shared.mainCurrency.lowercased() {
+              if currency.lowercased() != viewModel.loadedDisplayCurrency.lowercased() {
                 Text(currency.uppercased())
                   .font(.caption2)
                   .padding(.horizontal, 4)
@@ -447,7 +445,7 @@ struct SnapshotDetailView: View {
 
         if viewModel.cashFlowConversionStatus.isComplete {
           LabeledContent("Net Cash Flow") {
-            Text(viewModel.netCashFlow.formatted(currency: SettingsService.shared.mainCurrency))
+            Text(viewModel.netCashFlow.formatted(currency: viewModel.loadedDisplayCurrency))
               .monospacedDigit()
               .fontWeight(.semibold)
           }
