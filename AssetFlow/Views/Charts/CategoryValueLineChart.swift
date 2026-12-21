@@ -140,14 +140,13 @@ struct CategoryValueLineChart: View {
         .font(.headline)
         .layoutPriority(1)
         Spacer(minLength: 8)
-        Picker("Category chart metric", selection: metricSelection) {
-          Text("Value").tag(Metric.value)
-          Text("Allocation %").tag(Metric.allocation)
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
+        NativeSegmentedPicker(
+          label: "Category chart metric",
+          options: [(.value, "Value"), (.allocation, "Allocation %")],
+          selection: metricSelection,
+          presentation: .compact
+        )
         .controlSize(.small)
-        .fixedSize()
       }
 
       ChartTimeRangeSelector(selection: $timeRange)

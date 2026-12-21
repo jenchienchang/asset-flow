@@ -325,15 +325,13 @@ struct DashboardView: View {
   }
 
   private func periodPicker(selection: Binding<DashboardPeriod>) -> some View {
-    Picker("Period", selection: selection) {
-      Text("1M").tag(DashboardPeriod.oneMonth)
-      Text("3M").tag(DashboardPeriod.threeMonths)
-      Text("1Y").tag(DashboardPeriod.oneYear)
-    }
-    .pickerStyle(.segmented)
-    .labelsHidden()
+    NativeSegmentedPicker(
+      label: "Period",
+      options: [(.oneMonth, "1M"), (.threeMonths, "3M"), (.oneYear, "1Y")],
+      selection: selection,
+      presentation: .compact
+    )
     .controlSize(.small)
-    .fixedSize()
   }
 
   // MARK: - Charts Section

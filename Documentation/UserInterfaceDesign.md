@@ -165,4 +165,6 @@ Use this style for tabs that switch between content views in the same pane or po
 
 In SwiftUI, host an `NSSegmentedControl` with `NSViewRepresentable`. Use `.selectOne` tracking and `segmentDistribution = .fillEqually`. In `sizeThatFits`, use the finite width proposed by SwiftUI and the control’s intrinsic height. Set `role = .tabs` on macOS 27 and later for the system tab appearance and VoiceOver semantics. Set `borderShape = .capsule` on macOS 26 and later. Guard both settings with availability checks to keep the native defaults on earlier versions. Localize the segment titles and the control’s accessibility label.
 
-Follow [`AssetGroupMembershipActionPicker.swift`](../AssetFlow/Views/Components/AssetGroupMembershipActionPicker.swift) for the implementation and [`AssetGroupMembershipActionPickerTests.swift`](../AssetFlowTests/Views/AssetGroupMembershipActionPickerTests.swift) for offscreen checks of width, shape, tab role, and selection.
+The Growth Rate and Return Rate period selectors and the category history metric selector share the native capsule appearance. Use the small control size, size each segment to its localized title, and use the value selection role on macOS 27 and later.
+
+See [`NativeSegmentedPicker.swift`](../AssetFlow/Views/Components/NativeSegmentedPicker.swift) for the shared implementation and [`AssetGroupMembershipActionPickerTests.swift`](../AssetFlowTests/Views/AssetGroupMembershipActionPickerTests.swift) for offscreen checks of width, shape, tab role, and selection.
