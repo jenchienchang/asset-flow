@@ -27,8 +27,7 @@ import SwiftUI
 /// (category allocation, portfolio value, cumulative TWR, category value history),
 /// and recent snapshots.
 struct DashboardView: View {
-  @State private var viewModel: DashboardViewModel
-  @Query private var querySnapshots: [Snapshot]
+  private let viewModel: DashboardViewModel
 
   @State private var growthRatePeriod: DashboardPeriod = .oneMonth
   @State private var returnRatePeriod: DashboardPeriod = .oneMonth
@@ -39,6 +38,7 @@ struct DashboardView: View {
   @State private var pieChartSelectedDate: Date?
   @State private var tooltipScrollbarInset: CGFloat = 0
 
+  @Environment(\.storeRevision) private var storeRevision
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
   let onNavigateToSnapshots: (() -> Void)?
@@ -47,13 +47,13 @@ struct DashboardView: View {
   let onNavigateToCategory: ((String) -> Void)?
 
   init(
-    modelContext: ModelContext,
+    viewModel: DashboardViewModel,
     onNavigateToSnapshots: (() -> Void)? = nil,
     onNavigateToImport: (() -> Void)? = nil,
     onSelectSnapshot: ((Date) -> Void)? = nil,
     onNavigateToCategory: ((String) -> Void)? = nil
   ) {
-    _viewModel = State(wrappedValue: DashboardViewModel(modelContext: modelContext))
+    self.viewModel = viewModel
     self.onNavigateToSnapshots = onNavigateToSnapshots
     self.onNavigateToImport = onNavigateToImport
     self.onSelectSnapshot = onSelectSnapshot
@@ -61,9 +61,12 @@ struct DashboardView: View {
   }
 
   var body: some View {
-    Group {
+    ZStack {
       if case .failed(let message) = viewModel.loadState {
-        DataLoadErrorView(message: message) { viewModel.loadData() }
+        DataLoadErrorView(message: message) { viewModel.requestRefresh() }
+      } else if viewModel.loadState != .loaded && viewModel.isEmpty {
+        ProgressView()
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else if viewModel.isEmpty {
         emptyState
       } else {
@@ -71,13 +74,13 @@ struct DashboardView: View {
       }
     }
     .navigationTitle("Dashboard")
-    .refreshOnStoreChanges { viewModel.requestRefresh() }
-    .onAppear {
-      viewModel.loadData()
+    .background {
+      if storeRevision == nil {
+        DashboardSnapshotObserver { viewModel.requestRefresh() }
+      }
     }
-    .onChange(of: querySnapshots) {
-      viewModel.requestRefresh()
-    }
+    .task { await viewModel.loadIfNeeded() }
+    .onDisappear { viewModel.pause() }
   }
 
   // MARK: - Empty State
@@ -99,12 +102,20 @@ struct DashboardView: View {
 
   private var dashboardContent: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: 20) {
-        summaryCardsRow
-        periodPerformanceRow
-        chartsSection
-          .zIndex(1)  // The category history tooltip can overlap neighboring sections.
+      LazyVStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 20) {
+          summaryCardsRow
+          periodPerformanceRow
+        }
+        .padding(.bottom, 8)
+
+        allocationAndPortfolioCharts
+          .zIndex(1)
+        returnAndCategoryCharts
+          .zIndex(2)  // The category history tooltip can overlap neighboring sections.
+
         recentSnapshotsSection
+          .padding(.top, 8)
       }
       .padding()
       .background(DashboardScrollbarReader(inset: $tooltipScrollbarInset).allowsHitTesting(false))
@@ -134,7 +145,7 @@ struct DashboardView: View {
         HeroMetricCard(
           title: "Total Portfolio Value",
           value: viewModel.totalPortfolioValue.formatted(
-            currency: SettingsService.shared.mainCurrency)
+            currency: viewModel.displayCurrency)
         )
       } else {
         NativeTotalsMetricCard(
@@ -341,49 +352,50 @@ struct DashboardView: View {
     return viewModel.latestConversionStatus
   }
 
-  private var chartsSection: some View {
-    VStack(spacing: 12) {
-      // Row 1: Pie chart + Portfolio value line chart
-      HStack(alignment: .top, spacing: 12) {
-        CategoryAllocationPieChart(
-          allocations: pieChartAllocations,
-          snapshotDates: viewModel.snapshotDates,
-          selectedDate: $pieChartSelectedDate,
-          onSelectCategory: { name in
-            onNavigateToCategory?(name)
-          }
-        )
-        .conversionUnavailable(pieChartConversionStatus.unavailableMessage)
+  private var allocationAndPortfolioCharts: some View {
+    HStack(alignment: .top, spacing: 12) {
+      CategoryAllocationPieChart(
+        allocations: pieChartAllocations,
+        displayCurrency: viewModel.displayCurrency,
+        snapshotDates: viewModel.snapshotDates,
+        selectedDate: $pieChartSelectedDate,
+        onSelectCategory: { name in
+          onNavigateToCategory?(name)
+        }
+      )
+      .conversionUnavailable(pieChartConversionStatus.unavailableMessage)
 
-        PortfolioValueLineChart(
-          dataPoints: viewModel.portfolioValueHistory,
-          timeRange: $portfolioChartRange,
-          onSelectSnapshot: { date in
-            onSelectSnapshot?(date)
-          }
-        )
-        .conversionUnavailable(assetConversionMessage)
-      }
+      PortfolioValueLineChart(
+        dataPoints: viewModel.portfolioValueHistory,
+        displayCurrency: viewModel.displayCurrency,
+        timeRange: $portfolioChartRange,
+        onSelectSnapshot: { date in
+          onSelectSnapshot?(date)
+        }
+      )
+      .conversionUnavailable(assetConversionMessage)
+    }
+  }
 
-      // Row 2: TWR and category history line charts
-      HStack(alignment: .top, spacing: 12) {
-        CumulativeTWRLineChart(
-          dataPoints: viewModel.twrHistory,
-          totalSnapshotCount: viewModel.portfolioValueHistory.count,
-          timeRange: $twrChartRange
-        )
-        .conversionUnavailable(dashboardConversionMessage)
+  private var returnAndCategoryCharts: some View {
+    HStack(alignment: .top, spacing: 12) {
+      CumulativeTWRLineChart(
+        dataPoints: viewModel.twrHistory,
+        totalSnapshotCount: viewModel.portfolioValueHistory.count,
+        timeRange: $twrChartRange
+      )
+      .conversionUnavailable(dashboardConversionMessage)
 
+      if let history = viewModel.categoryHistory {
         CategoryValueLineChart(
-          valueHistory: viewModel.categoryValueHistory,
-          allocationHistory: viewModel.categoryAllocationHistory,
+          history: history,
+          displayCurrency: viewModel.displayCurrency,
           latestSnapshotDate: viewModel.snapshotDates.last,
           timeRange: $categoryChartRange,
           scrollbarInset: tooltipScrollbarInset
         )
         .conversionUnavailable(assetConversionMessage)
       }
-      .zIndex(1)  // The category history tooltip can extend above this row.
     }
   }
 
@@ -418,7 +430,7 @@ struct DashboardView: View {
 
               if snapshot.conversionStatus.isComplete {
                 Text(
-                  snapshot.totalValue.formatted(currency: SettingsService.shared.mainCurrency)
+                  snapshot.totalValue.formatted(currency: viewModel.displayCurrency)
                 )
                 .font(.body)
                 .monospacedDigit()
@@ -458,6 +470,15 @@ struct DashboardView: View {
     }
     .padding()
     .glassCard()
+  }
+}
+
+private struct DashboardSnapshotObserver: View {
+  @Query private var snapshots: [Snapshot]
+  let refresh: () -> Void
+
+  var body: some View {
+    Color.clear.onChange(of: snapshots) { refresh() }
   }
 }
 
@@ -653,7 +674,7 @@ private struct DashboardScrollbarReader: NSViewRepresentable {
 #Preview("Dashboard - Empty") {
   NavigationStack {
     DashboardView(
-      modelContext: PreviewContainer.container.mainContext
+      viewModel: DashboardViewModel(modelContext: PreviewContainer.container.mainContext)
     )
   }
 }

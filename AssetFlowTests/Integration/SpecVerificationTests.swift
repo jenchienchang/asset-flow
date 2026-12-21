@@ -140,7 +140,7 @@ struct SpecVerificationTests {
   }
 
   @Test("SPEC 10.7: Only one snapshot returns nil for all metrics")
-  func onlyOneSnapshotReturnsNilForAllMetrics() {
+  func onlyOneSnapshotReturnsNilForAllMetrics() async {
     let tc = createTestContext()
 
     // Create a single snapshot
@@ -154,7 +154,7 @@ struct SpecVerificationTests {
     )
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
     // With only one snapshot, time-based metrics should return nil or N/A
     // Note: growthRate is a method, not a property

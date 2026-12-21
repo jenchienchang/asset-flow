@@ -20,6 +20,7 @@ import SwiftUI
 
 /// Projects store queries outside the view that owns navigation and selection state.
 struct PortfolioStoreView: View {
+  @Environment(\.modelContext) private var modelContext
   @Query private var querySnapshots: [Snapshot]
   @Query private var queryPlatforms: [Platform]
   @Query private var queryAssets: [Asset]
@@ -37,7 +38,9 @@ struct PortfolioStoreView: View {
       queryPlatforms: queryPlatforms,
       queryAssets: queryAssets,
       queryAssetGroups: queryAssetGroups,
-      queryCategories: queryCategories
+      queryCategories: queryCategories,
+      dashboardViewModel: DashboardViewModel(
+        modelContext: modelContext, observesStoreRevision: true)
     )
   }
 

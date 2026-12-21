@@ -25,6 +25,93 @@ import Testing
 @MainActor
 struct ModelQueryRevisionTests {
 
+  @Test("Dashboard ignores platform names and display order")
+  func dashboardIgnoresPlatformEdits() {
+    let container = TestDataManager.createInMemoryContainer()
+    let context = container.mainContext
+    let platform = Platform(name: "Bank")
+    let asset = Asset(name: "Cash", platform: platform)
+    let snapshot = Snapshot(date: Date())
+    let value = SnapshotAssetValue(marketValue: 100)
+    context.insert(platform)
+    context.insert(asset)
+    context.insert(snapshot)
+    context.insert(value)
+    value.asset = asset
+    value.snapshot = snapshot
+    func revision() -> ModelQueryRevision {
+      ModelQueryRevision(
+        snapshots: [snapshot], assets: [asset], platforms: [platform], snapshotAssetValues: [value])
+    }
+    let original = revision()
+    platform.rename(to: "Renamed Bank")
+    platform.displayOrder += 1
+    let changed = revision()
+    #expect(changed != original)
+    #expect(changed.dashboard == original.dashboard)
+    withExtendedLifetime(container) {}
+  }
+
+  @Test("Dashboard tracks the saved inputs to portfolio calculations")
+  func dashboardTracksCalculationInputs() {
+    let container = TestDataManager.createInMemoryContainer()
+    let context = container.mainContext
+    let snapshot = Snapshot(date: Date())
+    let asset = Asset(name: "Cash")
+    let category = Category(name: "Reserve")
+    let value = SnapshotAssetValue(marketValue: 100)
+    let flow = CashFlowOperation(cashFlowDescription: "Deposit", amount: 25)
+    let rate = ExchangeRate(
+      baseCurrency: "usd", ratesJSON: Data(#"{"eur":0.85}"#.utf8), fetchDate: snapshot.date)
+    context.insert(snapshot)
+    context.insert(asset)
+    context.insert(category)
+    context.insert(value)
+    context.insert(flow)
+    context.insert(rate)
+    asset.category = category
+    value.snapshot = snapshot
+    value.asset = asset
+    flow.snapshot = snapshot
+    rate.snapshot = snapshot
+
+    func revision() -> ModelQueryRevision.Dashboard {
+      ModelQueryRevision(
+        snapshots: [snapshot], assets: [asset], categories: [category],
+        snapshotAssetValues: [value], cashFlowOperations: [flow], exchangeRates: [rate]
+      ).dashboard
+    }
+
+    var before = revision()
+    snapshot.date = snapshot.date.addingTimeInterval(86_400)
+    #expect(revision() != before)
+
+    before = revision()
+    value.marketValue += 5
+    #expect(revision() != before)
+
+    before = revision()
+    asset.currency = "EUR"
+    #expect(revision() != before)
+
+    before = revision()
+    category.name = "Savings"
+    #expect(revision() != before)
+
+    before = revision()
+    flow.amount += 10
+    #expect(revision() != before)
+
+    before = revision()
+    rate.ratesJSON = Data(#"{"eur":0.90}"#.utf8)
+    #expect(revision() != before)
+
+    before = revision()
+    value.snapshot = nil
+    #expect(revision() != before)
+    withExtendedLifetime(container) {}
+  }
+
   @Test("Group revisions track renames, moves, and deletion")
   func assetGroupChanges() {
     let container = TestDataManager.createInMemoryContainer()

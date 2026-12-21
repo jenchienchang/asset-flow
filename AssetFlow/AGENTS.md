@@ -34,11 +34,11 @@ func requestRefresh() {
 ```
 
 - Track source model/settings reads while calculating into locals; publish observable results outside tracking. Never read derived output as an input to the tracked calculation.
-- Explicit loads remain synchronous. `requestRefresh()` coalesces observation/query notifications; each explicit load supersedes callbacks and tasks from older generations. New changes after that load remain observed.
+- `requestRefresh()` coalesces observation and query notifications. Each explicit load supersedes callbacks and tasks from older generations. New changes after that load remain observed.
 - Use weak ViewModel captures so pending work does not retain SwiftData containers.
 - `ContentView` publishes its `ModelQueryRevision` through the `storeRevision` environment. All ten aggregate screens use `.refreshOnStoreChanges` to request a refresh after membership changes, date ordering changes, child-record changes and whole-store replacement. Local queries remain supported for standalone screens.
 - Background data reloads preserve category editor drafts. Asset editor option lists also refresh without resetting edited fields.
-- Dashboard internal caches are excluded from source observation; their public readers observe a publication revision so chart and period consumers still invalidate.
+- Dashboard awaits calculations off the main actor and publishes the current result together. It tracks a synchronous value copy when reading from the shared context. The dedicated store reader handles committed data when the shell tracks revisions.
 - Applied to Dashboard, Snapshot list/detail, Category list/detail, Platform list/detail, Asset list/detail and Rebalancing. Import and Bulk Entry retain their existing query reconciliation and draft-staleness behavior.
 
 ### Model

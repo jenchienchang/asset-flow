@@ -18,33 +18,83 @@
 import Charts
 import SwiftUI
 
+/// Tracks the selected metric and the series available for the current history.
+struct CategoryHistoryPresentation {
+  typealias Metric = DashboardCategoryHistory.Metric
+  typealias Series = DashboardCategoryHistory.Series
+
+  struct Plot {
+    let metric: Metric
+    let series: Series
+  }
+
+  private(set) var selection: Metric = .value
+  private var historyID: UUID?
+  private var plots: [Metric: Plot] = [:]
+  private var displayedPlot: Plot?
+
+  mutating func select(_ metric: Metric) {
+    selection = metric
+    if let cached = plots[metric] { displayedPlot = cached }
+  }
+
+  func plot(for id: UUID) -> Plot? {
+    historyID == id ? displayedPlot : nil
+  }
+
+  func needsSeries(for id: UUID) -> Bool {
+    historyID != id || plots[selection] == nil
+  }
+
+  mutating func show(_ series: Series, for metric: Metric, historyID id: UUID) {
+    guard selection == metric else { return }
+    if historyID != id {
+      historyID = id
+      plots.removeAll()
+    }
+    let plot = Plot(metric: metric, series: series)
+    plots[metric] = plot
+    displayedPlot = plot
+  }
+}
+
 /// Multi-category value history line chart (SPEC 12.3).
 ///
 /// Displays one line per category with a legend toggle to show/hide categories.
 /// No click-to-navigate behavior per SPEC 12.3.
 struct CategoryValueLineChart: View {
-  private enum Metric {
-    case value
-    case allocation
+  private typealias Metric = DashboardCategoryHistory.Metric
+
+  private struct Request: Equatable {
+    let historyID: UUID
+    let metric: Metric
   }
 
-  let valueHistory: [String: [DashboardDataPoint]]
-  let allocationHistory: [String: [DashboardDataPoint]]
+  let history: DashboardCategoryHistory
+  let displayCurrency: String
   let latestSnapshotDate: Date?
   @Binding var timeRange: ChartTimeRange
   let scrollbarInset: CGFloat
 
-  @State private var metric: Metric = .value
+  @State private var presentation = CategoryHistoryPresentation()
   @State private var disabledCategories: Set<String> = []
   @State private var hoveredDate: Date?
 
-  private var categoryHistory: [String: [DashboardDataPoint]] {
-    metric == .value ? valueHistory : allocationHistory
+  private var plot: CategoryHistoryPresentation.Plot? { presentation.plot(for: history.id) }
+  private var series: DashboardCategoryHistory.Series? { plot?.series }
+  private var displayedMetric: Metric { plot?.metric ?? presentation.selection }
+
+  private var metricSelection: Binding<Metric> {
+    Binding(
+      get: { presentation.selection },
+      set: { presentation.select($0) })
   }
+
+  private var categoryHistory: [String: [DashboardDataPoint]] { series?.values ?? [:] }
 
   /// Category names sorted alphabetically, with Uncategorized last.
   private var sortedCategoryNames: [String] {
-    let names = Array(valueHistory.keys)
+    let names = Array(series?.categoryNames ?? [])
     return names.sorted { lhs, rhs in
       if lhs.isEmpty { return false }
       if rhs.isEmpty { return true }
@@ -78,11 +128,19 @@ struct CategoryValueLineChart: View {
     let data = chartData
     VStack(alignment: .leading, spacing: 8) {
       HStack {
-        Text(metric == .value ? "Category Value History" : "Category Allocation History")
-          .font(.headline)
-          .layoutPriority(1)
+        // Keep the header height stable when the longer title needs to wrap.
+        ZStack(alignment: .leading) {
+          Text("Category Value History")
+            .opacity(displayedMetric == .value ? 1 : 0)
+            .accessibilityHidden(displayedMetric != .value)
+          Text("Category Allocation History")
+            .opacity(displayedMetric == .allocation ? 1 : 0)
+            .accessibilityHidden(displayedMetric != .allocation)
+        }
+        .font(.headline)
+        .layoutPriority(1)
         Spacer(minLength: 8)
-        Picker("Category chart metric", selection: $metric) {
+        Picker("Category chart metric", selection: metricSelection) {
           Text("Value").tag(Metric.value)
           Text("Allocation %").tag(Metric.allocation)
         }
@@ -94,10 +152,12 @@ struct CategoryValueLineChart: View {
 
       ChartTimeRangeSelector(selection: $timeRange)
 
-      if valueHistory.isEmpty {
+      if history.isEmpty {
         emptyMessage("Create categories to see allocation trends")
-      } else if categoryHistory.isEmpty {
-        emptyMessage("No allocation history")
+      } else if series == nil {
+        ProgressView()
+          .frame(maxWidth: .infinity)
+          .frame(height: ChartConstants.dashboardChartHeight)
       } else {
         chartWithLegend(data: data)
       }
@@ -127,14 +187,25 @@ struct CategoryValueLineChart: View {
       }
     }
     .accessibilityLabel(
-      metric == .value ? "Category value history chart" : "Category allocation history chart"
+      displayedMetric == .value
+        ? "Category value history chart" : "Category allocation history chart"
     )
-    .onChange(of: metric) { hoveredDate = nil }
+    .task(id: Request(historyID: history.id, metric: presentation.selection)) {
+      let requestedMetric = presentation.selection
+      guard !Task.isCancelled, !history.isEmpty, presentation.needsSeries(for: history.id)
+      else { return }
+      guard let series = try? await history.series(for: requestedMetric), !Task.isCancelled
+      else { return }
+      presentation.show(series, for: requestedMetric, historyID: history.id)
+    }
+    .onChange(of: displayedMetric) { hoveredDate = nil }
   }
 
   private func chartWithLegend(data: [CategoryChartPoint]) -> some View {
     VStack(alignment: .leading, spacing: 8) {
-      if data.isEmpty {
+      if categoryHistory.isEmpty {
+        emptyMessage("No allocation history")
+      } else if data.isEmpty {
         emptyMessage("No data for selected period")
       } else {
         let dates = Set(data.map(\.date)).sorted()
@@ -146,7 +217,7 @@ struct CategoryValueLineChart: View {
         let yMax = yValues.max()!
         let yPadding = yMin == yMax ? max(abs(yMin) * 0.1, 1.0) : 0.0
         let metricLabel =
-          metric == .value ? String(localized: "Value") : String(localized: "Allocation %")
+          displayedMetric == .value ? String(localized: "Value") : String(localized: "Allocation %")
         Chart {
           ForEach(data, id: \.id) { point in
             LineMark(
@@ -182,7 +253,7 @@ struct CategoryValueLineChart: View {
             AxisGridLine()
             AxisValueLabel {
               if let val = value.as(Double.self) {
-                if metric == .value {
+                if displayedMetric == .value {
                   Text(ChartDataService.abbreviatedLabel(for: val))
                 } else {
                   Text((val / 100).formatted(.percent.precision(.fractionLength(0...2))))
@@ -245,22 +316,12 @@ struct CategoryValueLineChart: View {
         disabledCategories.insert(name)
       }
     } label: {
-      HStack(spacing: 4) {
-        Circle()
-          .fill(isDisabled ? .gray.opacity(0.3) : colorForCategory(name))
-          .frame(width: 8, height: 8)
-        Text(categoryDisplayName(name))
-          .font(.caption2)
-          .strikethrough(isDisabled)
-        if noData {
-          Text("(no data)")
-            .font(.caption2)
-            .foregroundStyle(.tertiary)
-        }
-      }
-      .foregroundStyle(isDisabled ? .secondary : .primary)
+      CategoryHistoryLegendLabel(
+        name: categoryDisplayName(name), color: colorForCategory(name),
+        isDisabled: isDisabled, noData: noData)
     }
     .buttonStyle(.plain)
+    .accessibilityValue(noData ? Text("(no data)") : Text(""))
     .disabled(noData)
   }
 
@@ -296,8 +357,8 @@ struct CategoryValueLineChart: View {
           }
 
           Text(
-            metric == .value
-              ? point.value.formatted(currency: SettingsService.shared.mainCurrency)
+            displayedMetric == .value
+              ? point.value.formatted(currency: displayCurrency)
               : point.value.formattedPercentage()
           )
           .font(.caption2.bold())
@@ -314,7 +375,8 @@ struct CategoryValueLineChart: View {
   private func categoryDisplayName(_ name: String) -> String {
     guard name.isEmpty else { return name }
     let options: String.CompareOptions = [.caseInsensitive, .widthInsensitive]
-    let usedNames = Set(valueHistory.keys.map { $0.folding(options: options, locale: .current) })
+    let usedNames = Set(
+      (series?.categoryNames ?? []).map { $0.folding(options: options, locale: .current) })
     let label = String(localized: "Uncategorized")
     guard usedNames.contains(label.folding(options: options, locale: .current)) else {
       return label
@@ -342,6 +404,30 @@ struct CategoryValueLineChart: View {
 
   private func colorForCategory(_ name: String) -> Color {
     categoryColorMap[name] ?? .gray
+  }
+}
+
+struct CategoryHistoryLegendLabel: View {
+  let name: String
+  let color: Color
+  let isDisabled: Bool
+  let noData: Bool
+
+  var body: some View {
+    HStack(spacing: 4) {
+      Circle()
+        .fill(isDisabled || noData ? .gray.opacity(0.3) : color)
+        .frame(width: 8, height: 8)
+      Text(name)
+        .font(.caption2)
+        .strikethrough(isDisabled)
+      // Preserve the legend wrapping when this category gains or loses data.
+      Text("(no data)")
+        .font(.caption2)
+        .opacity(noData ? 1 : 0)
+        .accessibilityHidden(true)
+    }
+    .foregroundStyle(isDisabled || noData ? .secondary : .primary)
   }
 }
 

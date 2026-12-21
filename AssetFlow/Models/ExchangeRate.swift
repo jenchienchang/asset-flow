@@ -49,24 +49,14 @@ final class ExchangeRate {
     if let cached = _cachedRates {
       return cached
     }
-    let decoded = (try? JSONDecoder().decode([String: Decimal].self, from: ratesJSON)) ?? [:]
-    let normalized = decoded.reduce(into: [String: Decimal]()) { result, entry in
-      result[entry.key.lowercased()] = entry.value
-    }
+    let normalized = ExchangeRateValues.decode(ratesJSON)
     _cachedRates = normalized
     return normalized
   }
 
   /// Returns currencies that cannot be converted using this rate record.
   func missingCurrencies(_ currencies: Set<String>) -> [String] {
-    let base = baseCurrency.lowercased()
-    return
-      currencies
-      .map { $0.lowercased() }
-      .filter { currency in
-        currency != base && (rates[currency] == nil || !isValidRate(rates[currency]))
-      }
-      .sorted()
+    values.missingCurrencies(currencies)
   }
 
   /// Whether this record contains usable rates for every requested currency.
@@ -79,10 +69,7 @@ final class ExchangeRate {
   /// Exchange-rate records are used for historical snapshots, so a complete rate
   /// dictionary from another date must not be treated as valid for this snapshot.
   func matchesDate(_ date: Date, timeZone: TimeZone = .current) -> Bool {
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = timeZone
-    return calendar.dateComponents([.year, .month, .day], from: fetchDate)
-      == calendar.dateComponents([.year, .month, .day], from: date)
+    ExchangeRateValues.matchesDate(fetchDate, date, timeZone: timeZone)
   }
 
   /// Updates rate data in-place and clears the decoded cache.
@@ -105,36 +92,50 @@ final class ExchangeRate {
   ///   - to: Target currency code (lowercase)
   /// - Returns: Converted value, or nil if rates are unavailable for either currency
   func convert(value: Decimal, from: String, to: String) -> Decimal? {
+    guard from.lowercased() != to.lowercased() else { return value }
+    return values.convert(value: value, from: from, to: to)
+  }
+
+  var values: ExchangeRateValues {
+    ExchangeRateValues(baseCurrency: baseCurrency, rates: rates)
+  }
+}
+
+/// Immutable exchange-rate data shared by persistent models and calculations.
+nonisolated struct ExchangeRateValues: Sendable {
+  let baseCurrency: String
+  let rates: [String: Decimal]
+
+  static func decode(_ data: Data) -> [String: Decimal] {
+    let decoded = (try? JSONDecoder().decode([String: Decimal].self, from: data)) ?? [:]
+    return decoded.reduce(into: [:]) { $0[$1.key.lowercased()] = $1.value }
+  }
+
+  static func matchesDate(_ fetchDate: Date, _ date: Date, timeZone: TimeZone) -> Bool {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = timeZone
+    return calendar.dateComponents([.year, .month, .day], from: fetchDate)
+      == calendar.dateComponents([.year, .month, .day], from: date)
+  }
+
+  func missingCurrencies(_ currencies: Set<String>) -> [String] {
+    let base = baseCurrency.lowercased()
+    return currencies.map { $0.lowercased() }.filter {
+      $0 != base && !isValidRate(rates[$0])
+    }.sorted()
+  }
+
+  func convert(value: Decimal, from: String, to: String) -> Decimal? {
     let fromLower = from.lowercased()
     let toLower = to.lowercased()
-
     guard fromLower != toLower else { return value }
 
-    let currentRates = rates
-
-    // Get rate for source currency (base currency rate is implicitly 1.0)
-    let fromRate: Decimal
-    if fromLower == baseCurrency.lowercased() {
-      fromRate = 1
-    } else if let rate = currentRates[fromLower] {
-      fromRate = rate
-    } else {
+    let base = baseCurrency.lowercased()
+    let fromRate = fromLower == base ? 1 : rates[fromLower]
+    let toRate = toLower == base ? 1 : rates[toLower]
+    guard let fromRate, let toRate, isValidRate(fromRate), isValidRate(toRate) else {
       return nil
     }
-
-    // Get rate for target currency (base currency rate is implicitly 1.0)
-    let toRate: Decimal
-    if toLower == baseCurrency.lowercased() {
-      toRate = 1
-    } else if let rate = currentRates[toLower] {
-      toRate = rate
-    } else {
-      return nil
-    }
-
-    guard isValidRate(fromRate), isValidRate(toRate), fromRate != 0 else { return nil }
-
-    // Convert: value / fromRate * toRate
     return value / fromRate * toRate
   }
 

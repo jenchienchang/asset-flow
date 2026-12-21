@@ -50,7 +50,7 @@ struct ModelQueryRevision: Equatable {
     let memberIDs: [UUID]
   }
 
-  private struct CategoryRevision: Equatable {
+  fileprivate struct CategoryRevision: Equatable {
     let persistenceID: PersistentIdentifier
     let id: UUID
     let name: String
@@ -65,7 +65,7 @@ struct ModelQueryRevision: Equatable {
     let marketValue: Decimal
   }
 
-  private struct CashFlowOperationRevision: Equatable {
+  fileprivate struct CashFlowOperationRevision: Equatable {
     let persistenceID: PersistentIdentifier
     let id: UUID
     let snapshotID: UUID?
@@ -95,7 +95,7 @@ struct ModelQueryRevision: Equatable {
     private let platforms: [PlatformRevision]
     let snapshots: [SnapshotRevision]
     fileprivate let assets: [AssetRevision]
-    private let categories: [CategoryRevision]
+    fileprivate let categories: [CategoryRevision]
     fileprivate let snapshotAssetValues: [UUID?: [PersistentIdentifier: SnapshotAssetValueRevision]]
 
     fileprivate init(
@@ -148,6 +148,84 @@ struct ModelQueryRevision: Equatable {
     fileprivate let assets: [UUID: SnapshotRowAssetRevision]
     fileprivate let exchangeRates: [ExchangeRateRevision]
   }
+
+  /// Store fields consumed when loading dashboard calculations.
+  struct Dashboard: Equatable {
+    private struct HoldingAsset: Equatable {
+      let currency: String
+      let categoryName: String
+    }
+
+    private struct CashFlow: Equatable {
+      let snapshotID: UUID
+      let amount: Decimal
+      let currency: String
+    }
+
+    private struct Rate: Equatable {
+      let snapshotID: UUID
+      let baseCurrency: String
+      let ratesJSON: Data
+      let fetchDate: Date
+    }
+
+    private let snapshotDates: [PersistentIdentifier: Date]
+    private let balances: [UUID?: [PersistentIdentifier: SnapshotAssetValueRevision]]
+    private let holdingAssets: [UUID: HoldingAsset]
+    private let cashFlows: [PersistentIdentifier: CashFlow]
+    private let rates: [PersistentIdentifier: Rate]
+
+    fileprivate init(
+      bulkEntry: BulkEntry,
+      cashFlowOperations: [CashFlowOperationRevision],
+      exchangeRates: [ExchangeRateRevision]
+    ) {
+      let snapshotIDs = Set(bulkEntry.snapshots.map(\.id))
+      snapshotDates = Dictionary(
+        bulkEntry.snapshots.lazy.map { ($0.persistenceID, $0.date) },
+        uniquingKeysWith: { first, _ in first })
+      let balances = bulkEntry.snapshotAssetValues.filter { snapshotID, _ in
+        snapshotID.map(snapshotIDs.contains) ?? false
+      }
+      self.balances = balances
+      let heldAssetIDs = Set(balances.values.lazy.flatMap { $0.values }.compactMap(\.assetID))
+      let categoryNames = Dictionary(
+        bulkEntry.categories.lazy.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+      holdingAssets = Dictionary(
+        bulkEntry.assets.lazy.filter { heldAssetIDs.contains($0.id) }.map { asset in
+          let name = asset.categoryID.flatMap { categoryNames[$0] } ?? ""
+          return (asset.id, HoldingAsset(currency: asset.snapshotRow.currency, categoryName: name))
+        },
+        uniquingKeysWith: { first, _ in first })
+      cashFlows = Dictionary(
+        cashFlowOperations.lazy.compactMap { flow in
+          guard let snapshotID = flow.snapshotID, snapshotIDs.contains(snapshotID) else {
+            return nil
+          }
+          return (
+            flow.persistenceID,
+            CashFlow(
+              snapshotID: snapshotID, amount: flow.amount, currency: flow.currency)
+          )
+        },
+        uniquingKeysWith: { first, _ in first })
+      rates = Dictionary(
+        exchangeRates.lazy.compactMap { rate in
+          guard let snapshotID = rate.snapshotID, snapshotIDs.contains(snapshotID) else {
+            return nil
+          }
+          return (
+            rate.persistenceID,
+            Rate(
+              snapshotID: snapshotID, baseCurrency: rate.baseCurrency,
+              ratesJSON: rate.ratesJSON, fetchDate: rate.fetchDate)
+          )
+        },
+        uniquingKeysWith: { first, _ in first })
+    }
+  }
+
+  let dashboard: Dashboard
 
   let bulkEntry: BulkEntry
   var snapshots: [SnapshotRevision] { bulkEntry.snapshots }
@@ -206,6 +284,9 @@ struct ModelQueryRevision: Equatable {
         isFallback: $0.isFallback)
     }
     self.ratesBySnapshot = Dictionary(grouping: rateRevisions, by: \.snapshotID)
+    self.dashboard = Dashboard(
+      bulkEntry: bulkEntry, cashFlowOperations: self.cashFlowOperations,
+      exchangeRates: rateRevisions)
     self.snapshotsByID = Dictionary(
       bulkEntry.snapshots.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     self.rowAssetsByID = Dictionary(

@@ -45,13 +45,13 @@ struct SnapshotSummaryFetchFailureTests {
   }
 
   @Test("dashboard exposes snapshot fetch failures instead of an empty state")
-  func dashboardSnapshotLoadFailureProducesErrorState() {
+  func dashboardSnapshotLoadFailureProducesErrorState() async {
     let container = TestDataManager.createInMemoryContainer()
     let viewModel = DashboardViewModel(
       modelContext: container.mainContext,
       fetcher: FailingModelFetcher())
 
-    viewModel.loadData()
+    await viewModel.loadData()
 
     let expectedMessage = String(
       localized: "Unable to load portfolio data. Please try again.",

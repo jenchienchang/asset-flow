@@ -21,7 +21,7 @@ import Foundation
 ///
 /// All methods are pure functions operating on Decimal values.
 /// Returns nil for edge cases where calculation is undefined (SPEC Section 10.7).
-enum CalculationService {
+nonisolated enum CalculationService {
 
   /// Calculates simple growth rate between two values (SPEC Section 10.3).
   ///

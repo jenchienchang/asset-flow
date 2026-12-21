@@ -37,6 +37,10 @@ The parser reports duplicate candidates within the raw CSV separately from struc
 
 The date boundaries, cash-flow signs, assumptions, and formulas belong in [`BusinessLogic.md`](BusinessLogic.md#portfolio-performance).
 
+### DashboardCalculator
+
+[DashboardCalculator](../AssetFlow/Services/DashboardCalculator.swift) takes value records with a display currency, calendar, and time zone. It runs off the main actor and returns summary cards, historical series, and the results for the supported performance periods together. It uses the shared currency conversion rules and computes asset and cash-flow availability separately. The Dashboard view model owns refresh and publication. [DashboardStoreReader](../AssetFlow/Services/DashboardStoreReader.swift) provides committed inputs from its own SwiftData context. The category chart requests a series for its selected metric when it appears or the metric changes.
+
 ### RebalancingCalculator
 
 [`RebalancingCalculator.swift`](../AssetFlow/Services/RebalancingCalculator.swift) provides `RebalancingCalculator.calculate(categories:totalValue:uncategorizedValue:) -> RebalancingPlan`. Each `CategoryGoalAllocation` carries a category UUID, name, current `Decimal` balance, optional 0–100 percentage, and optional minimum in the display currency. `totalValue` and `uncategorizedValue` use that same currency. The returned status distinguishes feasible, no-goal, invalid, and infeasible plans; only feasible plans contain actionable targets. A target retains its source allocation, target value, minimum-binding flag, difference, and current minimum shortfall.

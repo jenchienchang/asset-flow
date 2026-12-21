@@ -17,7 +17,7 @@
 
 import Foundation
 
-enum CurrencyConversionStatus: Equatable, Sendable {
+nonisolated enum CurrencyConversionStatus: Equatable, Sendable {
   case notNeeded
   case applied
   case missingRates([String])
@@ -83,7 +83,7 @@ enum CurrencyConversionService {
     let convertedValues: [ObjectIdentifier: Decimal]
   }
 
-  private enum IndividualAssetValues {
+  nonisolated enum IndividualAssetValues {
     case discard
     case completeOnly
     case includePartial
@@ -108,14 +108,42 @@ enum CurrencyConversionService {
     snapshotDate: Date,
     individualValues: IndividualAssetValues
   ) -> AssetValueConversion {
-    let display = displayCurrency.lowercased()
-    // SwiftData relationship order is unspecified. Read each sort key once.
-    let entries = assetValues.map { value in
+    let inputs = assetValues.map { value in
       let asset = value.asset
-      return (
-        value: value, sortKey: asset?.id.uuidString ?? "",
-        currency: effectiveCurrency(asset?.currency, displayCurrency: display),
-        amount: value.marketValue
+      return Holding(assetID: asset?.id, currency: asset?.currency, amount: value.marketValue)
+    }
+    let (report, values) = assetValueConversion(
+      for: inputs, displayCurrency: displayCurrency, individualValues: individualValues
+    ) {
+      guard let exchangeRate, exchangeRate.matchesDate(snapshotDate) else { return nil }
+      return exchangeRate.values
+    }
+    var converted: [ObjectIdentifier: Decimal] = [:]
+    for (index, value) in values {
+      converted[ObjectIdentifier(assetValues[index])] = value
+    }
+    return AssetValueConversion(report: report, convertedValues: converted)
+  }
+
+  nonisolated struct Holding: Sendable {
+    let assetID: UUID?
+    let currency: String?
+    let amount: Decimal
+  }
+
+  nonisolated static func assetValueConversion(
+    for holdings: [Holding],
+    displayCurrency: String,
+    individualValues: IndividualAssetValues,
+    matchingRate: () -> ExchangeRateValues?
+  ) -> (CurrencyConversionReport, [Int: Decimal]) {
+    let display = displayCurrency.lowercased()
+    // SwiftData relationship order is unspecified. Preserve deterministic total summation.
+    let entries = holdings.enumerated().map { index, holding in
+      (
+        index: index, sortKey: holding.assetID?.uuidString ?? "",
+        currency: effectiveCurrency(holding.currency, displayCurrency: display),
+        amount: holding.amount
       )
     }.sorted { $0.sortKey < $1.sortKey }
 
@@ -124,11 +152,11 @@ enum CurrencyConversionService {
       nativeTotals[entry.currency, default: 0] += entry.amount
     }
     let requiredCurrencies = Set(nativeTotals.keys).subtracting([display])
-    let rate = matchingRate(exchangeRate, for: snapshotDate, requiredCurrencies: requiredCurrencies)
+    let rate = requiredCurrencies.isEmpty ? nil : matchingRate()
     let status = conversionStatus(
       requiredCurrencies: requiredCurrencies, displayCurrency: display, matchingRate: rate)
 
-    var convertedValues: [ObjectIdentifier: Decimal] = [:]
+    var convertedValues: [Int: Decimal] = [:]
     var convertedTotal: Decimal?
     if status == .notNeeded && individualValues == .discard {
       convertedTotal = nativeTotals[display] ?? 0
@@ -141,16 +169,22 @@ enum CurrencyConversionService {
         if let converted {
           if status.isComplete { total += converted }
           if individualValues != .discard {
-            convertedValues[ObjectIdentifier(entry.value)] = converted
+            convertedValues[entry.index] = converted
           }
         }
       }
       if status.isComplete { convertedTotal = total }
     }
-    return AssetValueConversion(
-      report: CurrencyConversionReport(
+    return (
+      CurrencyConversionReport(
         convertedTotal: convertedTotal, nativeTotals: nativeTotals, status: status),
-      convertedValues: convertedValues)
+      convertedValues
+    )
+  }
+
+  nonisolated struct CashFlow: Sendable {
+    let currency: String
+    let amount: Decimal
   }
 
   static func netCashFlowReport(
@@ -158,42 +192,47 @@ enum CurrencyConversionService {
     displayCurrency: String,
     exchangeRate: ExchangeRate?
   ) -> CurrencyConversionReport {
-    let display = displayCurrency.lowercased()
-    let operations = snapshot.cashFlowOperations ?? []
-    var nativeTotals: [String: Decimal] = [:]
-    var requiredCurrencies = Set<String>()
+    let operations = (snapshot.cashFlowOperations ?? []).map {
+      CashFlow(currency: $0.currency, amount: $0.amount)
+    }
+    return netCashFlowReport(for: operations, displayCurrency: displayCurrency) {
+      guard let exchangeRate, exchangeRate.matchesDate(snapshot.date) else { return nil }
+      return exchangeRate.values
+    }
+  }
 
-    for operation in operations {
-      let currency = effectiveCurrency(operation.currency, displayCurrency: display)
-      nativeTotals[currency, default: 0] += operation.amount
-      if currency != display { requiredCurrencies.insert(currency) }
+  nonisolated static func netCashFlowReport(
+    for operations: [CashFlow],
+    displayCurrency: String,
+    matchingRate: () -> ExchangeRateValues?
+  ) -> CurrencyConversionReport {
+    let display = displayCurrency.lowercased()
+    let entries = operations.map {
+      (currency: effectiveCurrency($0.currency, displayCurrency: display), amount: $0.amount)
+    }
+    var nativeTotals: [String: Decimal] = [:]
+    for entry in entries {
+      nativeTotals[entry.currency, default: 0] += entry.amount
     }
 
-    let rate = matchingRate(
-      exchangeRate, for: snapshot.date, requiredCurrencies: requiredCurrencies)
+    let requiredCurrencies = Set(nativeTotals.keys).subtracting([display])
+    let rate = requiredCurrencies.isEmpty ? nil : matchingRate()
     let status = conversionStatus(
       requiredCurrencies: requiredCurrencies, displayCurrency: display, matchingRate: rate)
     guard status.isComplete else {
       return CurrencyConversionReport(
-        convertedTotal: nil,
-        nativeTotals: nativeTotals,
-        status: status
-      )
+        convertedTotal: nil, nativeTotals: nativeTotals, status: status)
     }
 
-    let convertedTotal = operations.reduce(Decimal(0)) { total, operation in
-      let currency = effectiveCurrency(operation.currency, displayCurrency: display)
+    let convertedTotal = entries.reduce(Decimal(0)) { total, entry in
       let converted =
-        currency == display
-        ? operation.amount : rate?.convert(value: operation.amount, from: currency, to: display)
+        entry.currency == display
+        ? entry.amount : rate?.convert(value: entry.amount, from: entry.currency, to: display)
       return total + (converted ?? 0)
     }
 
     return CurrencyConversionReport(
-      convertedTotal: convertedTotal,
-      nativeTotals: nativeTotals,
-      status: status
-    )
+      convertedTotal: convertedTotal, nativeTotals: nativeTotals, status: status)
   }
 
   static func status(
@@ -205,7 +244,7 @@ enum CurrencyConversionService {
     let required = requiredCurrencies(for: snapshot, displayCurrency: display)
     let rate = matchingRate(exchangeRate, for: snapshot.date, requiredCurrencies: required)
     return conversionStatus(
-      requiredCurrencies: required, displayCurrency: display, matchingRate: rate)
+      requiredCurrencies: required, displayCurrency: display, matchingRate: rate?.values)
   }
 
   static func requiredCurrencies(for snapshot: Snapshot, displayCurrency: String) -> Set<String> {
@@ -237,10 +276,10 @@ enum CurrencyConversionService {
     return exchangeRate
   }
 
-  private static func conversionStatus(
+  private nonisolated static func conversionStatus(
     requiredCurrencies: Set<String>,
     displayCurrency: String,
-    matchingRate: ExchangeRate?
+    matchingRate: ExchangeRateValues?
   ) -> CurrencyConversionStatus {
     guard !requiredCurrencies.isEmpty else { return .notNeeded }
     guard let matchingRate, matchingRate.baseCurrency.lowercased() == displayCurrency else {
@@ -250,7 +289,9 @@ enum CurrencyConversionService {
     return missing.isEmpty ? .applied : .missingRates(missing)
   }
 
-  private static func effectiveCurrency(_ currency: String?, displayCurrency: String) -> String {
+  private nonisolated static func effectiveCurrency(
+    _ currency: String?, displayCurrency: String
+  ) -> String {
     let normalized = currency?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
     return normalized.isEmpty ? displayCurrency : normalized
   }

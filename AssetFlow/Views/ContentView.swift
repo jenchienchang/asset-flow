@@ -101,6 +101,7 @@ struct ContentView: View {
   #else
     @State private var selectedSection: SidebarSection? = .dashboard
   #endif
+  @State var dashboardViewModel: DashboardViewModel
   @State private var selectedSnapshot: Snapshot?
   @State private var selectedAsset: Asset?
   @State private var selectedAssetGroup: AssetGroupRecord?
@@ -152,6 +153,9 @@ struct ContentView: View {
     }
     .onChange(of: revision) {
       scheduleQueryReconciliation()
+    }
+    .onChange(of: revision.dashboard) {
+      dashboardViewModel.requestRefresh()
     }
     .onChange(of: revision.bulkEntry) {
       bulkEntryViewModel?.markSourceDataStale()
@@ -418,7 +422,7 @@ struct ContentView: View {
     switch selectedSection {
     case .dashboard:
       DashboardView(
-        modelContext: modelContext,
+        viewModel: dashboardViewModel,
         onNavigateToSnapshots: { pushHistory(.snapshots) },
         onNavigateToImport: { navigateToImport() },
         onSelectSnapshot: { date in

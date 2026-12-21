@@ -99,10 +99,10 @@ struct DashboardViewModelTests {
   // MARK: - Empty State
 
   @Test("Empty state when no snapshots exist")
-  func emptyState() {
+  func emptyState() async {
     let tc = createTestContext()
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
     #expect(viewModel.isEmpty)
     #expect(viewModel.totalPortfolioValue == 0)
@@ -116,7 +116,7 @@ struct DashboardViewModelTests {
   // MARK: - Summary Cards
 
   @Test("Total portfolio value from stored values in latest snapshot")
-  func totalPortfolioValueFromDirectValues() {
+  func totalPortfolioValueFromDirectValues() async {
     let tc = createTestContext()
 
     // Snapshot 1: Platform A has asset worth 100,000
@@ -134,14 +134,14 @@ struct DashboardViewModelTests {
     )
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
     // Total = only direct values in latest snapshot = 50,000
     #expect(viewModel.totalPortfolioValue == 50_000)
   }
 
   @Test("Latest snapshot date is correct")
-  func latestSnapshotDate() {
+  func latestSnapshotDate() async {
     let tc = createTestContext()
 
     createSnapshot(
@@ -156,13 +156,13 @@ struct DashboardViewModelTests {
     )
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
     #expect(viewModel.latestSnapshotDate == makeDate(year: 2025, month: 6, day: 15))
   }
 
   @Test("Asset count from latest snapshot direct values only")
-  func assetCount() {
+  func assetCount() async {
     let tc = createTestContext()
 
     // Two assets on different platforms
@@ -183,7 +183,7 @@ struct DashboardViewModelTests {
     )
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
     // Only AAPL (direct) in latest snapshot = 1
     #expect(viewModel.assetCount == 1)
@@ -192,7 +192,7 @@ struct DashboardViewModelTests {
   // MARK: - Cumulative TWR and CAGR
 
   @Test("Cumulative TWR with multiple snapshots and no cash flows")
-  func cumulativeTWRNoCashFlows() {
+  func cumulativeTWRNoCashFlows() async {
     let tc = createTestContext()
 
     createSnapshot(
@@ -212,7 +212,7 @@ struct DashboardViewModelTests {
     )
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
     let twr = try! #require(viewModel.cumulativeTWR)
     // Period 1: (110,000 - 100,000) / 100,000 = 0.10
@@ -222,7 +222,7 @@ struct DashboardViewModelTests {
   }
 
   @Test("TWR is nil with only one snapshot")
-  func twrNilWithOneSnapshot() {
+  func twrNilWithOneSnapshot() async {
     let tc = createTestContext()
 
     createSnapshot(
@@ -232,14 +232,14 @@ struct DashboardViewModelTests {
     )
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
     #expect(viewModel.cumulativeTWR == nil)
     #expect(viewModel.cagr == nil)
   }
 
   @Test("CAGR calculation with two snapshots")
-  func cagrWithTwoSnapshots() {
+  func cagrWithTwoSnapshots() async {
     let tc = createTestContext()
 
     createSnapshot(
@@ -254,7 +254,7 @@ struct DashboardViewModelTests {
     )
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
     let cagr = try! #require(viewModel.cagr)
     // CAGR = (110,000 / 100,000) ^ (1/1) - 1 = 0.10
@@ -262,7 +262,7 @@ struct DashboardViewModelTests {
   }
 
   @Test("Cumulative TWR is unavailable when a period lacks a return")
-  func cumulativeTWRUnavailableWhenPeriodReturnIsNil() {
+  func cumulativeTWRUnavailableWhenPeriodReturnIsNil() async {
     let tc = createTestContext()
 
     // Snapshot 1: zero value — Modified Dietz will return nil for this → next period
@@ -287,7 +287,7 @@ struct DashboardViewModelTests {
     )
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
     // A missing period return must not be silently treated as 0%; the complete
     // time-weighted return history is unavailable until every period converts.
@@ -298,7 +298,7 @@ struct DashboardViewModelTests {
   // MARK: - Period Performance: Growth Rate
 
   @Test("Growth rate for a given period")
-  func growthRateForPeriod() {
+  func growthRateForPeriod() async {
     let tc = createTestContext()
 
     // Create a snapshot 3 months ago (on or before the 3M lookback target)
@@ -319,7 +319,7 @@ struct DashboardViewModelTests {
     )
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
     // 3M growth uses the 3-month-ago snapshot as beginning
     let growth3M = viewModel.growthRate(for: .threeMonths)
@@ -331,7 +331,7 @@ struct DashboardViewModelTests {
   }
 
   @Test("Growth rate uses distant snapshot when no closer one exists (no distance limit)")
-  func growthRateUsesDistantSnapshot() {
+  func growthRateUsesDistantSnapshot() async {
     let tc = createTestContext()
 
     // Snapshot very old - more than 14 days before 1M lookback target
@@ -350,7 +350,7 @@ struct DashboardViewModelTests {
     )
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
     // 1M growth: lookback target is ~30 days ago, closest is 5+ years ago
     // With no distance limit, the distant snapshot IS used
@@ -365,7 +365,7 @@ struct DashboardViewModelTests {
   // MARK: - Period Performance: Return Rate (Modified Dietz)
 
   @Test("Return rate for a period with cash flows")
-  func returnRateWithCashFlows() {
+  func returnRateWithCashFlows() async {
     let tc = createTestContext()
 
     let threeMonthsAgo = Calendar.current.date(byAdding: .month, value: -3, to: Date())!
@@ -394,7 +394,7 @@ struct DashboardViewModelTests {
     )
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
     // Return rate should be non-nil for 3M period
     let returnRate = viewModel.returnRate(for: .threeMonths)
@@ -402,7 +402,7 @@ struct DashboardViewModelTests {
   }
 
   @Test("Return rate returns nil when only one snapshot")
-  func returnRateNilWithOneSnapshot() {
+  func returnRateNilWithOneSnapshot() async {
     let tc = createTestContext()
 
     createSnapshot(
@@ -412,7 +412,7 @@ struct DashboardViewModelTests {
     )
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
     #expect(viewModel.returnRate(for: .oneMonth) == nil)
     #expect(viewModel.returnRate(for: .threeMonths) == nil)
@@ -422,7 +422,7 @@ struct DashboardViewModelTests {
   // MARK: - Category Allocation
 
   @Test("Category allocation for latest snapshot")
-  func categoryAllocation() {
+  func categoryAllocation() async {
     let tc = createTestContext()
 
     let equities = Category(name: "Equities")
@@ -440,7 +440,7 @@ struct DashboardViewModelTests {
     )
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
     let allocations = viewModel.categoryAllocations
     #expect(allocations.count == 2)
@@ -453,7 +453,7 @@ struct DashboardViewModelTests {
   }
 
   @Test("Uncategorized assets shown in allocation")
-  func uncategorizedInAllocation() {
+  func uncategorizedInAllocation() async {
     let tc = createTestContext()
 
     createSnapshot(
@@ -463,7 +463,7 @@ struct DashboardViewModelTests {
     )
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
     let allocations = viewModel.categoryAllocations
     #expect(allocations.count == 1)
@@ -474,7 +474,7 @@ struct DashboardViewModelTests {
   // MARK: - Portfolio Value History
 
   @Test("Portfolio value history includes all snapshots")
-  func portfolioValueHistory() {
+  func portfolioValueHistory() async {
     let tc = createTestContext()
 
     createSnapshot(
@@ -494,7 +494,7 @@ struct DashboardViewModelTests {
     )
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
     let history = viewModel.portfolioValueHistory
     #expect(history.count == 3)
@@ -507,7 +507,7 @@ struct DashboardViewModelTests {
   // MARK: - TWR History
 
   @Test("TWR history shows cumulative return at each snapshot")
-  func twrHistory() {
+  func twrHistory() async {
     let tc = createTestContext()
 
     createSnapshot(
@@ -527,7 +527,7 @@ struct DashboardViewModelTests {
     )
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
     let history = viewModel.twrHistory
     // TWR history includes 0% origin at first snapshot + subsequent points
@@ -542,7 +542,7 @@ struct DashboardViewModelTests {
   }
 
   @Test("TWR history is empty with fewer than 2 snapshots")
-  func twrHistoryEmptyWithOneSnapshot() {
+  func twrHistoryEmptyWithOneSnapshot() async {
     let tc = createTestContext()
 
     createSnapshot(
@@ -552,7 +552,7 @@ struct DashboardViewModelTests {
     )
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
     #expect(viewModel.twrHistory.isEmpty)
   }
@@ -560,7 +560,7 @@ struct DashboardViewModelTests {
   // MARK: - Recent Snapshots
 
   @Test("Recent snapshots returns last 5 newest first")
-  func recentSnapshots() {
+  func recentSnapshots() async {
     let tc = createTestContext()
 
     for month in 1...7 {
@@ -572,7 +572,7 @@ struct DashboardViewModelTests {
     }
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
     let recent = viewModel.recentSnapshots
     #expect(recent.count == 5)
@@ -582,7 +582,7 @@ struct DashboardViewModelTests {
   }
 
   @Test("Recent snapshots includes total value from direct SAVs only")
-  func recentSnapshotsIncludeTotal() {
+  func recentSnapshotsIncludeTotal() async {
     let tc = createTestContext()
 
     createSnapshot(
@@ -602,7 +602,7 @@ struct DashboardViewModelTests {
     )
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
     let recent = viewModel.recentSnapshots
     #expect(recent.count == 2)
@@ -622,7 +622,7 @@ struct DashboardViewModelTests {
   // MARK: - Snapshot Dates
 
   @Test("snapshotDates returns all dates sorted ascending")
-  func snapshotDatesSortedAscending() {
+  func snapshotDatesSortedAscending() async {
     let tc = createTestContext()
 
     createSnapshot(
@@ -642,7 +642,7 @@ struct DashboardViewModelTests {
     )
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
     #expect(viewModel.snapshotDates.count == 3)
     #expect(viewModel.snapshotDates[0] == makeDate(year: 2025, month: 1, day: 1))
@@ -651,10 +651,10 @@ struct DashboardViewModelTests {
   }
 
   @Test("snapshotDates is empty when no snapshots")
-  func snapshotDatesEmptyWhenNoSnapshots() {
+  func snapshotDatesEmptyWhenNoSnapshots() async {
     let tc = createTestContext()
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
     #expect(viewModel.snapshotDates.isEmpty)
   }
 
@@ -662,7 +662,7 @@ struct DashboardViewModelTests {
 
   @Test(
     "categoryAllocations(forSnapshotDate:) returns correct allocations for a historical snapshot")
-  func categoryAllocationsForHistoricalSnapshot() {
+  func categoryAllocationsForHistoricalSnapshot() async {
     let tc = createTestContext()
 
     let equities = Category(name: "Equities")
@@ -688,7 +688,7 @@ struct DashboardViewModelTests {
     )
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
     // Check allocations for the first snapshot (60/40 split)
     let allocations = viewModel.categoryAllocations(
@@ -703,7 +703,7 @@ struct DashboardViewModelTests {
   }
 
   @Test("historical pie allocation uses the selected snapshot conversion status")
-  func categoryAllocationConversionStatusForHistoricalSnapshot() {
+  func categoryAllocationConversionStatusForHistoricalSnapshot() async {
     let tc = createTestContext()
 
     let historicalSnapshot = createSnapshot(
@@ -720,7 +720,7 @@ struct DashboardViewModelTests {
     )
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
     #expect(viewModel.latestConversionStatus.isComplete)
     #expect(
@@ -734,7 +734,7 @@ struct DashboardViewModelTests {
   }
 
   @Test("categoryAllocations(forSnapshotDate:) returns empty for non-existent date")
-  func categoryAllocationsForNonExistentDate() {
+  func categoryAllocationsForNonExistentDate() async {
     let tc = createTestContext()
 
     createSnapshot(
@@ -744,7 +744,7 @@ struct DashboardViewModelTests {
     )
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
     let allocations = viewModel.categoryAllocations(
       forSnapshotDate: makeDate(year: 2099, month: 1, day: 1))
@@ -754,7 +754,7 @@ struct DashboardViewModelTests {
   // MARK: - Category Value History
 
   @Test("categoryValueHistory contains one series per category plus Uncategorized")
-  func categoryValueHistoryPerCategory() {
+  func categoryValueHistoryPerCategory() async {
     let tc = createTestContext()
 
     let equities = Category(name: "Equities")
@@ -770,9 +770,9 @@ struct DashboardViewModelTests {
     )
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
-    let history = viewModel.categoryValueHistory
+    let history = (try? await viewModel.categoryHistory?.series(for: .value).values) ?? [:]
     #expect(history.count == 2)
     #expect(history["Equities"] != nil)
     #expect(history[""] != nil)
@@ -781,7 +781,7 @@ struct DashboardViewModelTests {
   }
 
   @Test("categoryValueHistory tracks values across multiple snapshots")
-  func categoryValueHistoryMultipleSnapshots() {
+  func categoryValueHistoryMultipleSnapshots() async {
     let tc = createTestContext()
 
     let equities = Category(name: "Equities")
@@ -799,16 +799,18 @@ struct DashboardViewModelTests {
     )
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
-    let equitySeries = viewModel.categoryValueHistory["Equities"]
+    let valueHistory =
+      (try? await viewModel.categoryHistory?.series(for: .value).values) ?? [:]
+    let equitySeries = valueHistory["Equities"]
     #expect(equitySeries?.count == 2)
     #expect(equitySeries?[0].value == 100_000)
     #expect(equitySeries?[1].value == 120_000)
   }
 
   @Test("Category allocation history uses each snapshot's whole portfolio total")
-  func categoryAllocationHistoryUsesSnapshotTotals() {
+  func categoryAllocationHistoryUsesSnapshotTotals() async {
     let tc = createTestContext()
     let equities = Category(name: "Equities")
     tc.context.insert(equities)
@@ -827,17 +829,19 @@ struct DashboardViewModelTests {
     createSnapshot(in: tc.context, date: march, assets: [("AAPL", "Firstrade", 0, equities)])
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
-    let history = viewModel.categoryAllocationHistory
+    let history = (try? await viewModel.categoryHistory?.series(for: .allocation).values) ?? [:]
     #expect(history["Equities"]?.map(\.date) == [january, february])
     #expect(history["Equities"]?.map(\.value) == [75, 25])
     #expect(history[""]?.map(\.value) == [25, 75])
-    #expect(viewModel.categoryValueHistory["Equities"]?.map(\.value) == [75, 75, 0])
+    let valueHistory =
+      (try? await viewModel.categoryHistory?.series(for: .value).values) ?? [:]
+    #expect(valueHistory["Equities"]?.map(\.value) == [75, 75, 0])
   }
 
   @Test("Category trends start at the first saved balance and include later omissions")
-  func categoryHistoriesStartAtFirstSavedBalance() {
+  func categoryHistoriesStartAtFirstSavedBalance() async {
     let tc = createTestContext()
     let equities = Category(name: "Equities")
     tc.context.insert(equities)
@@ -855,20 +859,24 @@ struct DashboardViewModelTests {
     }
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
-    let allocations = viewModel.categoryAllocationHistory["Equities"]
+    let allocationHistory =
+      (try? await viewModel.categoryHistory?.series(for: .allocation).values) ?? [:]
+    let allocations = allocationHistory["Equities"]
     #expect(allocations?.map(\.date) == Array(dates.dropFirst()))
     #expect(allocations?.map(\.value) == [0, 40, 0, 40, 0])
-    let values = viewModel.categoryValueHistory["Equities"]
+    let valueHistory =
+      (try? await viewModel.categoryHistory?.series(for: .value).values) ?? [:]
+    let values = valueHistory["Equities"]
     #expect(values?.map(\.date) == Array(dates.dropFirst()))
     #expect(values?.map(\.value) == [0, 40, 0, 40, 0])
-    #expect(viewModel.categoryValueHistory[""]?.map(\.date) == dates)
-    #expect(viewModel.categoryAllocationHistory[""]?.map(\.date) == dates)
+    #expect(valueHistory[""]?.map(\.date) == dates)
+    #expect(allocationHistory[""]?.map(\.date) == dates)
   }
 
   @Test("A category named Uncategorized has a separate history from unassigned assets")
-  func categoryHistoryDistinguishesUnassignedAssets() {
+  func categoryHistoryDistinguishesUnassignedAssets() async {
     let tc = createTestContext()
     let category = Category(name: "Uncategorized")
     tc.context.insert(category)
@@ -878,18 +886,22 @@ struct DashboardViewModelTests {
     )
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
-    #expect(viewModel.categoryAllocationHistory["Uncategorized"]?.map(\.value) == [25])
-    #expect(viewModel.categoryAllocationHistory[""]?.map(\.value) == [75])
-    #expect(viewModel.categoryValueHistory["Uncategorized"]?.map(\.value) == [20])
-    #expect(viewModel.categoryValueHistory[""]?.map(\.value) == [60])
+    let allocationHistory =
+      (try? await viewModel.categoryHistory?.series(for: .allocation).values) ?? [:]
+    #expect(allocationHistory["Uncategorized"]?.map(\.value) == [25])
+    #expect(allocationHistory[""]?.map(\.value) == [75])
+    let valueHistory =
+      (try? await viewModel.categoryHistory?.series(for: .value).values) ?? [:]
+    #expect(valueHistory["Uncategorized"]?.map(\.value) == [20])
+    #expect(valueHistory[""]?.map(\.value) == [60])
   }
 
   // MARK: - Bidirectional Lookback
 
   @Test("Bidirectional lookback finds snapshot after target date")
-  func bidirectionalLookbackFindsAfterTarget() {
+  func bidirectionalLookbackFindsAfterTarget() async {
     let tc = createTestContext()
 
     // Latest snapshot: Feb 14
@@ -908,7 +920,7 @@ struct DashboardViewModelTests {
     )
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
     // 1M lookback from Feb 14 → target Jan 14. Closest is Jan 24 (10 days after).
     let growth = viewModel.growthRate(for: .oneMonth)
@@ -920,7 +932,7 @@ struct DashboardViewModelTests {
   }
 
   @Test("Closest snapshot wins regardless of direction")
-  func closestSnapshotWinsRegardlessOfDirection() {
+  func closestSnapshotWinsRegardlessOfDirection() async {
     let tc = createTestContext()
 
     // Latest: Feb 14. 1M target: Jan 14.
@@ -944,7 +956,7 @@ struct DashboardViewModelTests {
     )
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
     // Growth from Jan 10 → Feb 14: (110,000 - 100,000) / 100,000 = 0.10
     let growth = viewModel.growthRate(for: .oneMonth)
@@ -955,7 +967,7 @@ struct DashboardViewModelTests {
   }
 
   @Test("Equidistant snapshots: prefer earlier one")
-  func equidistantPreferEarlier() {
+  func equidistantPreferEarlier() async {
     let tc = createTestContext()
 
     // Latest: Feb 14. 1M target: Jan 14.
@@ -979,7 +991,7 @@ struct DashboardViewModelTests {
     )
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
     // Growth from Jan 12 → Feb 14: (110,000 - 100,000) / 100,000 = 0.10
     let growth = viewModel.growthRate(for: .oneMonth)
@@ -994,7 +1006,7 @@ struct DashboardViewModelTests {
   }
 
   @Test("Return rate works when begin snapshot is after target date")
-  func returnRateWithAfterTargetBegin() {
+  func returnRateWithAfterTargetBegin() async {
     let tc = createTestContext()
 
     // Latest: Feb 14. 1M target: Jan 14.
@@ -1020,14 +1032,14 @@ struct DashboardViewModelTests {
     )
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
     let returnRate = viewModel.returnRate(for: .oneMonth)
     #expect(returnRate != nil)
   }
 
   @Test("periodDateRange returns correct begin and end dates")
-  func periodDateRangeReturnsCorrectDates() {
+  func periodDateRangeReturnsCorrectDates() async {
     let tc = createTestContext()
 
     createSnapshot(
@@ -1042,7 +1054,7 @@ struct DashboardViewModelTests {
     )
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
     let range = viewModel.periodDateRange(for: .oneMonth)
     #expect(range != nil)
@@ -1051,7 +1063,7 @@ struct DashboardViewModelTests {
   }
 
   @Test("periodDateRange returns nil with only one snapshot")
-  func periodDateRangeNilWithOneSnapshot() {
+  func periodDateRangeNilWithOneSnapshot() async {
     let tc = createTestContext()
 
     createSnapshot(
@@ -1061,7 +1073,7 @@ struct DashboardViewModelTests {
     )
 
     let viewModel = DashboardViewModel(modelContext: tc.context)
-    viewModel.loadData()
+    await viewModel.loadData()
 
     #expect(viewModel.periodDateRange(for: .oneMonth) == nil)
     #expect(viewModel.periodDateRange(for: .threeMonths) == nil)

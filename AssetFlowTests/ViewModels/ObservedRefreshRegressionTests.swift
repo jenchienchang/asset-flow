@@ -41,6 +41,17 @@ struct ObservedRefreshRegressionTests {
     for _ in 0..<100 { await Task.yield() }
   }
 
+  private func dashboardPublication(_ dashboard: DashboardViewModel) -> AsyncStream<Void> {
+    AsyncStream { continuation in
+      withObservationTracking {
+        _ = dashboard.totalPortfolioValue
+      } onChange: {
+        continuation.yield(())
+        continuation.finish()
+      }
+    }
+  }
+
   @Test("Editing a snapshot balance does not refetch snapshot list membership")
   func snapshotBalanceDoesNotRefetchList() async {
     let container = TestDataManager.createInMemoryContainer()
@@ -221,8 +232,10 @@ struct ObservedRefreshRegressionTests {
     snapshotRow.appear()
     let snapshotDetail = SnapshotDetailViewModel(
       snapshot: snapshot, modelContext: context, fetcher: fetcher)
+    await dashboard.loadData()
+    await dashboard.loadData()
     let loads: [() -> Void] = [
-      dashboard.loadData, platformList.loadPlatforms, platformDetail.loadData,
+      platformList.loadPlatforms, platformDetail.loadData,
       rebalancing.loadRebalancing, assetList.loadAssets, assetDetail.loadValueHistory,
       snapshotList.loadSnapshots, snapshotDetail.loadData,
     ]
@@ -234,7 +247,9 @@ struct ObservedRefreshRegressionTests {
       #expect(fetcher.calls < 20)
     }
     fetcher.calls = 0
+    var dashboardUpdate = dashboardPublication(dashboard).makeAsyncIterator()
     value.marketValue = 250
+    _ = await dashboardUpdate.next()
     await settle()
     #expect(dashboard.totalPortfolioValue == 250)
     #expect(platformList.platformRows.first?.totalValue == 250)
@@ -254,6 +269,7 @@ struct ObservedRefreshRegressionTests {
     newValue.asset = asset
     newValue.snapshot = newSnapshot
     context.insert(newValue)
+    dashboardUpdate = dashboardPublication(dashboard).makeAsyncIterator()
     let requests: [() -> Void] = [
       dashboard.requestRefresh, platformList.requestRefresh,
       platformDetail.requestRefresh, rebalancing.requestRefresh, assetList.requestRefresh,
@@ -263,6 +279,7 @@ struct ObservedRefreshRegressionTests {
       request()
       request()
     }
+    _ = await dashboardUpdate.next()
     await settle()
     #expect(dashboard.totalPortfolioValue == 400)
     #expect(platformList.platformRows.first?.totalValue == 400)
@@ -280,7 +297,9 @@ struct ObservedRefreshRegressionTests {
     fetcher.calls = 0
     newRow.disappear()
     context.delete(newSnapshot)
+    dashboardUpdate = dashboardPublication(dashboard).makeAsyncIterator()
     for request in requests { request() }
+    _ = await dashboardUpdate.next()
     await settle()
     #expect(dashboard.totalPortfolioValue == 250)
     #expect(rebalancing.totalPortfolioValue == 250)
@@ -292,14 +311,14 @@ struct ObservedRefreshRegressionTests {
   func cacheReaders() async {
     let container = TestDataManager.createInMemoryContainer()
     let vm = DashboardViewModel(modelContext: container.mainContext)
-    vm.loadData()
+    await vm.loadData()
     let flag = ChangeFlag()
     withObservationTracking {
       _ = vm.growthRate(for: .oneMonth)
     } onChange: {
       Task { @MainActor in flag.changed = true }
     }
-    vm.loadData()
+    await vm.loadData()
     await settle()
     #expect(flag.changed)
     _ = container.mainContext

@@ -25,6 +25,7 @@ import SwiftUI
 /// Click navigates to category detail and selects the category in sidebar.
 struct CategoryAllocationPieChart: View {
   let allocations: [CategoryAllocationData]
+  let displayCurrency: String
   let snapshotDates: [Date]
   @Binding var selectedDate: Date?
   var onSelectCategory: ((String) -> Void)?
@@ -169,7 +170,7 @@ struct CategoryAllocationPieChart: View {
             .font(.caption.bold())
           Text(allocation.percentage.formattedPercentage())
             .font(.caption2)
-          Text(allocation.value.formatted(currency: SettingsService.shared.mainCurrency))
+          Text(allocation.value.formatted(currency: displayCurrency))
             .font(.caption2)
             .foregroundStyle(.secondary)
         }

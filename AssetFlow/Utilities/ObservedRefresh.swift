@@ -27,14 +27,17 @@ final class ObservedRefresh {
   private var pending: Task<Void, Never>?
   private var publications: [() -> Void] = []
 
-  func perform(_ compute: () -> Void, reload: @escaping @MainActor () -> Void) {
+  @discardableResult
+  func perform<Result>(
+    _ compute: () -> Result, reload: @escaping @MainActor () -> Void
+  ) -> Result {
     pending?.cancel()
     pending = nil
     generation &+= 1
     let current = generation
     publications = []
     isComputing = true
-    withObservationTracking {
+    let result = withObservationTracking {
       compute()
     } onChange: { [weak self] in
       Task { @MainActor [weak self] in
@@ -46,6 +49,7 @@ final class ObservedRefresh {
     let updates = publications
     publications = []
     for update in updates { update() }
+    return result
   }
 
   func request(reload: @escaping @MainActor () -> Void) {

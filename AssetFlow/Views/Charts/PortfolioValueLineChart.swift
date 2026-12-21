@@ -24,6 +24,7 @@ import SwiftUI
 /// Supports hover tooltip with RuleMark annotation and click-to-navigate to snapshot.
 struct PortfolioValueLineChart: View {
   let dataPoints: [DashboardDataPoint]
+  let displayCurrency: String
   @Binding var timeRange: ChartTimeRange
   var onSelectSnapshot: ((Date) -> Void)?
 
@@ -64,7 +65,7 @@ struct PortfolioValueLineChart: View {
           ChartTooltipView {
             Text(point.date.settingsFormatted())
               .font(.caption2)
-            Text(point.value.formatted(currency: SettingsService.shared.mainCurrency))
+            Text(point.value.formatted(currency: displayCurrency))
               .font(.caption.bold())
           }
         },
