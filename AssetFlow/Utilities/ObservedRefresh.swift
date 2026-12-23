@@ -22,17 +22,33 @@ import Observation
 /// Explicit refreshes supersede queued callbacks without losing subsequent changes.
 @MainActor
 final class ObservedRefresh {
+  /// Queues work for later execution and returns a cancellation callback.
+  typealias Scheduler = @MainActor (@escaping @MainActor () -> Void) -> @MainActor () -> Void
+
+  private let schedule: Scheduler
   private(set) var isComputing = false
   private var generation: UInt64 = 0
-  private var pending: Task<Void, Never>?
+  private var cancelPending: (@MainActor () -> Void)?
   private var publications: [() -> Void] = []
+
+  init(
+    schedule: @escaping Scheduler = { work in
+      let task = Task { @MainActor in
+        guard !Task.isCancelled else { return }
+        work()
+      }
+      return { task.cancel() }
+    }
+  ) {
+    self.schedule = schedule
+  }
 
   @discardableResult
   func perform<Result>(
     _ compute: () -> Result, reload: @escaping @MainActor () -> Void
   ) -> Result {
-    pending?.cancel()
-    pending = nil
+    cancelPending?()
+    cancelPending = nil
     generation &+= 1
     let current = generation
     publications = []
@@ -53,11 +69,11 @@ final class ObservedRefresh {
   }
 
   func request(reload: @escaping @MainActor () -> Void) {
-    guard pending == nil else { return }
+    guard cancelPending == nil else { return }
     let current = generation
-    pending = Task { @MainActor [weak self] in
-      guard let self, !Task.isCancelled, self.generation == current else { return }
-      self.pending = nil
+    cancelPending = schedule { [weak self] in
+      guard let self, self.generation == current else { return }
+      self.cancelPending = nil
       reload()
     }
   }

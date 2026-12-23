@@ -338,12 +338,13 @@ class SnapshotListViewModel {
 @Observable
 @MainActor
 final class SnapshotRowViewModel {
-  @ObservationIgnored private let refresh = ObservedRefresh()
+  @ObservationIgnored private let refresh: ObservedRefresh
   @ObservationIgnored private var isVisible = false
   private let compute: () -> SnapshotRowData
   private(set) var data: SnapshotRowData?
 
-  init(compute: @escaping () -> SnapshotRowData) {
+  init(refresh: ObservedRefresh = ObservedRefresh(), compute: @escaping () -> SnapshotRowData) {
+    self.refresh = refresh
     self.compute = compute
   }
 

@@ -37,6 +37,23 @@ struct ObservedRefreshRegressionTests {
   }
   private struct ProbeStopped: Error {}
   @MainActor private final class ChangeFlag { var changed = false }
+
+  @MainActor private final class RefreshQueue {
+    private var jobs: [(id: UUID, work: @MainActor () -> Void)] = []
+
+    func schedule(_ work: @escaping @MainActor () -> Void) -> @MainActor () -> Void {
+      let id = UUID()
+      jobs.append((id, work))
+      return { [weak self] in self?.jobs.removeAll { $0.id == id } }
+    }
+
+    func drain() {
+      while !jobs.isEmpty {
+        jobs.removeFirst().work()
+      }
+    }
+  }
+
   private func settle() async {
     for _ in 0..<100 { await Task.yield() }
   }
@@ -75,7 +92,7 @@ struct ObservedRefreshRegressionTests {
   }
 
   @Test("A balance or rate change refreshes only the affected visible snapshot row")
-  func snapshotRowRefreshFollowsItsStoreRevision() async {
+  func snapshotRowRefreshFollowsItsStoreRevision() throws {
     let container = TestDataManager.createInMemoryContainer()
     let context = container.mainContext
     let first = Snapshot(date: Date(timeIntervalSince1970: 1_000))
@@ -97,6 +114,8 @@ struct ObservedRefreshRegressionTests {
     context.insert(balance)
     context.insert(otherBalance)
     context.insert(rate)
+    // Assign permanent identifiers before comparing revisions across a save.
+    try context.save()
 
     // Keep the row computations independent of model observation to exercise the fallback alone.
     let list = SnapshotListViewModel(modelContext: context)
@@ -104,11 +123,12 @@ struct ObservedRefreshRegressionTests {
     let secondData = list.snapshotRowData(for: second)
     var firstComputations = 0
     var secondComputations = 0
-    let firstRow = SnapshotRowViewModel {
+    let queue = RefreshQueue()
+    let firstRow = SnapshotRowViewModel(refresh: ObservedRefresh(schedule: queue.schedule)) {
       firstComputations += 1
       return firstData
     }
-    let secondRow = SnapshotRowViewModel {
+    let secondRow = SnapshotRowViewModel(refresh: ObservedRefresh(schedule: queue.schedule)) {
       secondComputations += 1
       return secondData
     }
@@ -127,27 +147,33 @@ struct ObservedRefreshRegressionTests {
           row.requestRefresh()
         }
       }
+      queue.drain()
     }
 
     let initial = revision()
     balance.marketValue = 250
     let afterBalance = revision()
+    #expect(afterBalance.snapshotRow(for: first.id) != initial.snapshotRow(for: first.id))
+    #expect(afterBalance.snapshotRow(for: second.id) == initial.snapshotRow(for: second.id))
     refreshRows(from: initial, to: afterBalance)
-    await settle()
     #expect(firstComputations == 2)
     #expect(secondComputations == 1)
 
+    try context.save()
     rate.updateRates(
       baseCurrency: "usd", ratesJSON: Data("{\"eur\":0.9}".utf8), fetchDate: first.date)
     let afterRate = revision()
+    #expect(afterRate.snapshotRow(for: first.id) != afterBalance.snapshotRow(for: first.id))
+    #expect(afterRate.snapshotRow(for: second.id) == afterBalance.snapshotRow(for: second.id))
     refreshRows(from: afterBalance, to: afterRate)
-    await settle()
     #expect(firstComputations == 3)
     #expect(secondComputations == 1)
 
     asset.currency = "usd"
-    refreshRows(from: afterRate, to: revision())
-    await settle()
+    let afterCurrency = revision()
+    #expect(afterCurrency.snapshotRow(for: first.id) != afterRate.snapshotRow(for: first.id))
+    #expect(afterCurrency.snapshotRow(for: second.id) != afterRate.snapshotRow(for: second.id))
+    refreshRows(from: afterRate, to: afterCurrency)
     #expect(firstComputations == 4)
     #expect(secondComputations == 2)
     _ = container.mainContext

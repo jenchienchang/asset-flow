@@ -35,6 +35,7 @@ Use pure service and model tests for calculations and validation, ViewModel test
 #### Refresh, drafts, and fetch failures
 
 - **Automated evidence:** [ObservedRefreshTests](../AssetFlowTests/Utilities/ObservedRefreshTests.swift), [ObservedRefreshRegressionTests](../AssetFlowTests/ViewModels/ObservedRefreshRegressionTests.swift), and [SnapshotSummaryFetchFailureTests](../AssetFlowTests/Services/SnapshotSummaryFetchFailureTests.swift) check refresh coalescing, draft retention, and injected read failures.
+- The snapshot-row regression saves its SwiftData fixture before comparing revisions and drains queued refreshes before checking which rows recomputed.
 - **Manual checks and limits:** Verify SwiftUI `@Query` wiring, visible refresh, retained drafts, and stale Bulk Entry controls in the running app.
 
 #### Presentation, localization, and app lock
