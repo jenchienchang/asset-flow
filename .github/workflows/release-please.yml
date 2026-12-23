@@ -34,7 +34,7 @@ jobs:
   synchronize-release-pr:
     needs: release-please
     if: ${{ needs.release-please.outputs.prs_created == 'true' }}
-    runs-on: xcode-27
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     env:
@@ -50,8 +50,17 @@ jobs:
         with:
           python-version-file: .python-version
 
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install development dependencies
+        run: uv sync --locked --only-group dev
+
       - name: Synchronize Xcode versions
-        run: python3 scripts/release_version.py sync
+        run: uv run --locked --only-group dev python scripts/release_version.py sync
 
       - name: Commit synchronized versions
         run: |
@@ -66,7 +75,7 @@ jobs:
           fi
 
       - name: Verify project versions
-        run: python3 scripts/release_version.py check
+        run: uv run --locked --only-group dev python scripts/release_version.py check
 
   format-release-pr:
     needs:

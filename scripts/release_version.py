@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Synchronize and verify release versions using macOS tools and Python only."""
+"""Synchronize and verify release versions."""
 
 from __future__ import annotations
 
 import argparse
 import copy
-import json
 import plistlib
 import re
-import subprocess
 import sys
 from pathlib import Path
 from typing import Any
+
+import openstep_plist
 
 ROOT = Path(__file__).resolve().parent.parent
 PROJECT = Path("AssetFlow.xcodeproj/project.pbxproj")
@@ -25,16 +25,15 @@ def read_version(root: Path) -> str:
 
 
 def parse_project(source: str) -> dict[str, Any]:
-    result = subprocess.run(
-        ["/usr/bin/plutil", "-convert", "json", "-o", "-", "--", "-"],
-        input=source,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if result.returncode:
-        raise ValueError(f"Cannot parse Xcode project: {result.stdout}{result.stderr}")
-    return json.loads(result.stdout)
+    try:
+        project = openstep_plist.loads(source.removeprefix("\ufeff"))
+    except openstep_plist.ParseError as error:
+        raise ValueError(f"Cannot parse Xcode project: {error}") from error
+    if not isinstance(project, dict) or not project:
+        raise ValueError(
+            "Cannot parse Xcode project: expected a non-empty root dictionary"
+        )
+    return project
 
 
 def app_configurations(project: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
@@ -78,7 +77,7 @@ def check_project(root: Path) -> None:
     if mismatches:
         raise ValueError(
             f"Expected MARKETING_VERSION {expected}; {'; '.join(mismatches)}. "
-            "Run python3 scripts/release_version.py sync."
+            "Run uv run --locked --only-group dev python scripts/release_version.py sync."
         )
     print(f"All app configurations match version.txt ({expected})")
 

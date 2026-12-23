@@ -16,7 +16,7 @@ jobs:
 
   python-tests:
     name: Python Script Tests
-    runs-on: xcode-27
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7.0.1
 

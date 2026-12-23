@@ -129,11 +129,11 @@ When diagnosing a Swift test failure, separate compilation or actor-isolation er
 
 ## Python Script Tests
 
-Python tests verify repository tooling independently of the Swift application. The root [`pyproject.toml`](../pyproject.toml) discovers [`scripts/tests/`](../scripts/tests/); pytest is in the project-local uv development dependency group. [`DevelopmentGuide.md`](DevelopmentGuide.md#python-script-tests) owns local commands and environment setup. The current [release-version suite](../scripts/tests/test_release_version.py) requires macOS because the script uses `/usr/bin/plutil`; it skips on other platforms.
+Python tests verify repository tooling independently of the Swift application. The root [`pyproject.toml`](../pyproject.toml) discovers [`scripts/tests/`](../scripts/tests/); pytest is in the project-local uv development dependency group. [`DevelopmentGuide.md`](DevelopmentGuide.md#python-script-tests) owns local commands and environment setup.
 
 The release-version tests run the [CLI](../scripts/release_version.py) through `sys.executable` against pytest temporary project and archive fixtures. They check that synchronization changes only app marketing versions, no-op runs preserve bytes, invalid or missing versions and configurations fail without changing the project, and archive checks accept XML or binary plists while rejecting missing, malformed, or mismatched metadata. Parameterized cases cover related invalid inputs. These assertions establish script behavior on disposable fixtures, not signing or a hosted release.
 
-The [Unit Tests workflow](../.github/workflows/unit-tests.yml) runs Swift tests and pytest in separate macOS jobs. The [shared Xcode workflow](../.github/workflows/xcode-build.yml) also checks the real project's version before builds and checks the finished archive's version for archive jobs. Fixture tests, real-project checks, and archive checks answer different questions; none establish that a distributed app was signed or notarized. For new tooling, test CLI exit status, diagnostics, and file side effects against isolated fixtures, including preservation on failure.
+The [Unit Tests workflow](../.github/workflows/unit-tests.yml) runs Swift tests on macOS and pytest on Ubuntu. The [shared Xcode workflow](../.github/workflows/xcode-build.yml) also checks the real project's version before builds and checks the finished archive's version for archive jobs. Fixture tests, real-project checks, and archive checks answer different questions; none establish that a distributed app was signed or notarized. For new tooling, test CLI exit status, diagnostics, and file side effects against isolated fixtures, including preservation on failure.
 
 ### Deterministic app-lock regression checks
 

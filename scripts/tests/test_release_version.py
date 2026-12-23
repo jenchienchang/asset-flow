@@ -7,15 +7,12 @@ import plistlib
 import re
 import subprocess
 import sys
+from codecs import BOM_UTF8
 from pathlib import Path
 
 import pytest
 
 from scripts.release_version import PROJECT, ROOT, app_configurations, parse_project
-
-pytestmark = pytest.mark.skipif(
-    sys.platform != "darwin", reason="Release-version tooling requires macOS plutil"
-)
 
 SCRIPT = ROOT / "scripts/release_version.py"
 VERSION = "9.8.7"
@@ -100,6 +97,24 @@ def test_sync_preserves_bytes_when_versions_already_match(
     assert project.read_bytes() == before
 
 
+def test_check_and_sync_preserve_utf8_bom(synchronized_root: Path) -> None:
+    project = synchronized_root / PROJECT
+    before = BOM_UTF8 + project.read_bytes()
+    project.write_bytes(before)
+
+    run_cli(synchronized_root, "check")
+    assert project.read_bytes() == before
+
+    new_version = "9.8.8"
+    (synchronized_root / "version.txt").write_text(new_version + "\n", encoding="utf-8")
+    run_cli(synchronized_root, "sync")
+
+    assert project.read_bytes() == before.replace(
+        f"MARKETING_VERSION = {VERSION};".encode(),
+        f"MARKETING_VERSION = {new_version};".encode(),
+    )
+
+
 @pytest.mark.parametrize("setting", ["missing", "quoted"])
 def test_sync_repairs_missing_or_quoted_settings(
     synchronized_root: Path, setting: str
@@ -175,13 +190,17 @@ def test_rejects_missing_version_file(release_root: Path, command: str) -> None:
 
 
 @pytest.mark.parametrize("command", ["sync", "check"])
+@pytest.mark.parametrize(
+    "source",
+    ["invalid project", "{rootObject = root}", "{rootObject = root;} trailing data"],
+)
 def test_rejects_malformed_project_without_writing(
-    release_root: Path, command: str
+    release_root: Path, command: str, source: str
 ) -> None:
     project = release_root / PROJECT
-    project.write_text("invalid project", encoding="utf-8")
+    project.write_text(source, encoding="utf-8")
     assert "Cannot parse Xcode project" in run_cli(release_root, command, success=False)
-    assert project.read_text(encoding="utf-8") == "invalid project"
+    assert project.read_text(encoding="utf-8") == source
 
 
 @pytest.mark.parametrize(

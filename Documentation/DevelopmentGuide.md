@@ -114,13 +114,13 @@ When changing Python dependencies, use `uv add --group dev` or `uv add --group d
 
 ### Python Script Tests
 
-From the repository root on macOS, run Python script tests in the project-local `.venv`:
+From the repository root on macOS or Linux, run Python script tests in the project-local `.venv`.
 
 ```bash
 uv run pytest
 ```
 
-Pytest discovers `scripts/tests/` from `pyproject.toml`. The release-version suite uses `/usr/bin/plutil`, so those cases require macOS. For a focused run, pass `scripts/tests/test_release_version.py` to `uv run pytest`. CI uses the locked `dev` group and runs pytest in a separate macOS job from the Swift suite. See [`TestingStrategy.md`](TestingStrategy.md#python-script-tests) for fixture and coverage details.
+Pytest discovers `scripts/tests/` from `pyproject.toml`. For a focused run, pass `scripts/tests/test_release_version.py` to `uv run pytest`. CI uses the locked `dev` group and runs pytest on Ubuntu 24.04. See [`TestingStrategy.md`](TestingStrategy.md#python-script-tests) for fixture and coverage details.
 
 ### Formatting and hooks
 
@@ -172,17 +172,17 @@ Human contributors may create branches, pull changes, commit, and publish after 
 
 ### App Version Metadata
 
-[`version.txt`](../version.txt) is the marketing-version source of truth. The macOS [release-version CLI](../scripts/release_version.py) checks all app-target Debug, Release, and Testing `MARKETING_VERSION` settings, can synchronize them, and checks a finished archive's `CFBundleShortVersionString`. These commands run from the repository root with the pinned Python environment. The CLI's `check` and `archive` operations read project or archive files, while `sync` edits [`AssetFlow.xcodeproj/project.pbxproj`](../AssetFlow.xcodeproj/project.pbxproj); uv may also sync the local `.venv`:
+[`version.txt`](../version.txt) is the marketing-version source of truth. The [release-version CLI](../scripts/release_version.py) checks all app-target Debug, Release, and Testing `MARKETING_VERSION` settings, can synchronize them, and checks a finished archive's `CFBundleShortVersionString`. Run these commands from the repository root on macOS or Linux using the pinned Python environment and locked `dev` group. The `check` and `archive` operations read project or archive files, while `sync` edits [`AssetFlow.xcodeproj/project.pbxproj`](../AssetFlow.xcodeproj/project.pbxproj). uv may also sync the local `.venv`.
 
 ```bash
 # Check the current project version.
-uv run --locked python scripts/release_version.py check
+uv run --locked --only-group dev python scripts/release_version.py check
 
 # Run only for an intentional version change; edits the Xcode project.
-uv run --locked python scripts/release_version.py sync
+uv run --locked --only-group dev python scripts/release_version.py sync
 
 # Check a completed archive at this path.
-uv run --locked python scripts/release_version.py archive build/AssetFlow.xcarchive
+uv run --locked --only-group dev python scripts/release_version.py archive build/AssetFlow.xcarchive
 ```
 
 Run `sync` only for an intentional version change, then inspect the project diff and rerun `check`. The archive command requires a completed archive at the supplied path. A failure reports a version or file problem; it does not justify changing unrelated project settings. The [pytest suite](../scripts/tests/test_release_version.py) exercises this CLI on disposable project and archive fixtures, while CI also checks the real project and archive.
