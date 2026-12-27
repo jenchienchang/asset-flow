@@ -212,6 +212,7 @@ nonisolated enum XLSXWorksheetReader {
       }
       switch type {
       case "s":
+        guard !value.isEmpty else { return "" }
         guard let index = Int(value), sharedStrings.indices.contains(index) else {
           throw ReadError.invalidCell(reference)
         }

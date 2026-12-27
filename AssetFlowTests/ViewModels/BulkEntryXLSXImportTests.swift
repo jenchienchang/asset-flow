@@ -23,7 +23,7 @@ import Testing
 @Suite("Bulk Entry XLSX Import Tests")
 @MainActor
 struct BulkEntryXLSXImportTests {
-  @Test("Maps XLSX asset columns and preserves blank cells and platform filtering")
+  @Test("Maps XLSX asset columns with blank shared-string cells and platform filtering")
   func importsMappedAssets() async throws {
     let container = TestDataManager.createInMemoryContainer()
     let draft = BulkEntryViewModel(modelContext: container.mainContext, date: Date())
@@ -59,6 +59,7 @@ struct BulkEntryXLSXImportTests {
       ("bulk-multiple-sheets", XLSXWorksheetReader.ReadError.requiresOneWorksheet),
       ("bulk-missing-formula-value", XLSXWorksheetReader.ReadError.invalidCell("C4")),
       ("bulk-invalid-reference", XLSXWorksheetReader.ReadError.invalidCell("XFE2")),
+      ("bulk-invalid-shared-string", XLSXWorksheetReader.ReadError.invalidCell("B3")),
     ])
   func invalidWorkbookPreservesDraft(
     name: String, expectedError: XLSXWorksheetReader.ReadError
