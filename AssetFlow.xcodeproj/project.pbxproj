@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		7ED0AD010000000000000004 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = 7ED0AD010000000000000005 /* LICENSE */; };
 		7ED0AD010000000000000003 /* ZIPFoundation in Frameworks */ = {isa = PBXBuildFile; productRef = 7ED0AD010000000000000002 /* ZIPFoundation */; };
 /* End PBXBuildFile section */
 
@@ -21,6 +22,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		7ED0AD010000000000000005 /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; path = LICENSE; sourceTree = "<group>"; };
 		FF5D35B92E9A9CE800C50B81 /* AssetFlowTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AssetFlowTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		FFF30E2C2E93982F00AB7EBD /* AssetFlow-Debug.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "AssetFlow-Debug.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		FFF30E3F2E93986000AB7EBD /* .gitignore */ = {isa = PBXFileReference; lastKnownFileType = text; path = .gitignore; sourceTree = "<group>"; };
@@ -76,6 +78,7 @@
 			isa = PBXGroup;
 			children = (
 				FFF30E3F2E93986000AB7EBD /* .gitignore */,
+				7ED0AD010000000000000005 /* LICENSE */,
 				FFF30E2E2E93982F00AB7EBD /* AssetFlow */,
 				FF5D35BA2E9A9CE800C50B81 /* AssetFlowTests */,
 				FFF30E2D2E93982F00AB7EBD /* Products */,
@@ -196,6 +199,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				7ED0AD010000000000000004 /* LICENSE in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -7,6 +7,10 @@ on:
         description: Xcode operation to run.
         required: true
         type: string
+      checkout_ref:
+        description: Explicit ref for the source being built.
+        required: false
+        type: string
       package_release_artifact:
         description: Package and upload the app artifact for a GitHub release.
         required: false
@@ -22,6 +26,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.checkout_ref }}
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -60,6 +66,8 @@ jobs:
             -project AssetFlow.xcodeproj \
             -scheme AssetFlow \
             -configuration Release \
+            -disableAutomaticPackageResolution \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/assetflow-source-packages" \
             -archivePath build/AssetFlow.xcarchive \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
@@ -69,6 +77,15 @@ jobs:
       - name: Verify archived app version
         if: ${{ inputs.operation == 'archive' }}
         run: uv run --locked --only-group dev python scripts/release_version.py archive build/AssetFlow.xcarchive
+
+      - name: Verify archived app licenses
+        if: ${{ inputs.operation == 'archive' }}
+        run: |
+          resources=build/AssetFlow.xcarchive/Products/Applications/AssetFlow.app/Contents/Resources
+          notice="$resources/ZIPFoundation-LICENSE.txt"
+          cmp LICENSE "$resources/LICENSE"
+          cmp AssetFlow/Resources/ZIPFoundation-LICENSE.txt "$notice"
+          cmp "$RUNNER_TEMP/assetflow-source-packages/checkouts/ZIPFoundation/LICENSE" "$notice"
 
       - name: Run unit tests
         if: ${{ inputs.operation == 'test' }}
@@ -119,18 +136,50 @@ jobs:
         run: |
           cp -R build/AssetFlow.xcarchive/Products/Applications/AssetFlow.app build/AssetFlow.app
 
-      - name: Zip .app
+      - name: Zip .app and verify bundled licenses
         if: ${{ inputs.operation == 'archive' && inputs.package_release_artifact }}
+        shell: bash
         run: |
           VERSION=$(uv run --locked --only-group dev python scripts/release_version.py version)
-          ditto -c -k --sequesterRsrc --keepParent \
-            build/AssetFlow.app \
-            "build/AssetFlow-${VERSION}.zip"
+          archive="build/AssetFlow-${VERSION}.zip"
+          ditto -c -k --sequesterRsrc --keepParent build/AssetFlow.app "$archive"
+          unzip -p "$archive" AssetFlow.app/Contents/Resources/LICENSE | cmp LICENSE -
+          unzip -p "$archive" AssetFlow.app/Contents/Resources/ZIPFoundation-LICENSE.txt \
+            | cmp AssetFlow/Resources/ZIPFoundation-LICENSE.txt -
+
+      - name: Record corresponding source links
+        if: ${{ inputs.operation == 'archive' && inputs.package_release_artifact }}
+        run: |
+          source_revision=$(git rev-parse HEAD)
+          python3 - "$source_revision" <<'PY' > build/corresponding-source.md
+          import json
+          import os
+          import sys
+          from pathlib import Path
+
+          lockfile = Path("AssetFlow.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved")
+          pins = json.loads(lockfile.read_text(encoding="utf-8"))["pins"]
+          zipfoundation = next(pin for pin in pins if pin["identity"] == "zipfoundation")
+          package_url = zipfoundation["location"].removesuffix(".git")
+          package_revision = zipfoundation["state"]["revision"]
+          app_url = f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}"
+          app_revision = sys.argv[1]
+          print(
+              "<!-- assetflow-corresponding-source:start -->\n"
+              "### Corresponding source\n\n"
+              f"- [AssetFlow source for this build]({app_url}/archive/{app_revision}.tar.gz)\n"
+              f"- [ZIPFoundation source for this build]({package_url}/archive/{package_revision}.tar.gz)\n"
+              f"- [Build instructions]({app_url}/blob/{app_revision}/Documentation/DevelopmentGuide.md)\n"
+              "<!-- assetflow-corresponding-source:end -->"
+          )
+          PY
 
       - name: Upload release build artifact
         if: ${{ inputs.operation == 'archive' && inputs.package_release_artifact }}
         uses: actions/upload-artifact@v7.0.2
         with:
           name: AssetFlow-release
-          path: build/AssetFlow-*.zip
+          path: |
+            build/AssetFlow-*.zip
+            build/corresponding-source.md
           if-no-files-found: error

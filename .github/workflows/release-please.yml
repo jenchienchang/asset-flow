@@ -249,6 +249,7 @@ jobs:
     uses: ./.github/workflows/xcode-build.yml
     with:
       operation: archive
+      checkout_ref: refs/tags/${{ needs.release-please.outputs.tag_name }}
       package_release_artifact: true
     permissions:
       contents: read
@@ -268,8 +269,24 @@ jobs:
           name: AssetFlow-release
           path: build
 
+      - name: Prepare release notes with corresponding source links
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: |
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > build/existing-release-notes.md
+          release_notes=$(awk '
+            /^<!-- assetflow-corresponding-source:start -->$/ { source_section = 1 }
+            !source_section { print }
+            /^<!-- assetflow-corresponding-source:end -->$/ { source_section = 0 }
+          ' build/existing-release-notes.md)
+          printf '%s\n\n' "$release_notes" > build/release-notes.md
+          cat build/corresponding-source.md >> build/release-notes.md
+
       - name: Upload release asset
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.release-please.outputs.tag_name }}
+          body_path: build/release-notes.md
           files: build/AssetFlow-*.zip
+          fail_on_unmatched_files: true
