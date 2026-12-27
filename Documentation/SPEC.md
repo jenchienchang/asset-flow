@@ -43,7 +43,7 @@ A snapshot represents the best-known portfolio state at a specific date.
 1. The CSV file does NOT contain a date. The user explicitly selects a date when importing.
 1. An import may add records to the snapshot for its selected date, but it must not silently replace a recorded nonzero asset value or an existing cash flow. An existing zero-value asset entry is a placeholder that an asset CSV import may replace (Section 4.6). Users may also edit or delete snapshots explicitly (Section 8).
 1. A snapshot stores only directly recorded asset values. For portfolio totals and value charts, an asset omitted from an existing snapshot counts as zero without creating a stored row. Dates without a snapshot have no chart point. Users can pre-populate values from prior snapshots via Bulk Entry or the copy-forward option during CSV import.
-1. Bulk Entry CSV imports replace their own draft rows atomically, without changing the saved snapshot until the user saves the draft (Section 4.1).
+1. Bulk Entry file imports replace their own draft rows atomically, without changing the saved snapshot until the user saves the draft (Section 4.1).
 
 ______________________________________________________________________
 
@@ -134,7 +134,7 @@ ______________________________________________________________________
   - Per-platform "Add Asset" button for inline asset creation (name, currency, category); the currency starts unselected and must be chosen before saving an included new asset
   - "Add Platform" toolbar button for creating new platform groups
   - Category picker for new assets (deferred DB creation until save)
-  - Per-platform CSV import to populate values from exported brokerage data
+  - Per-platform CSV and XLSX import to populate values from exported brokerage data
   - Include/exclude checkbox per row to control which assets are saved
   - Previous value column for reference
   - Zero-value warning for assets saved with a market value of 0
@@ -322,11 +322,13 @@ ______________________________________________________________________
 1. On success: snapshot is created (or updated if one exists for that date); user is navigated to the snapshot detail view
 1. If the user navigates away from the import screen with a file loaded but not yet imported, a confirmation dialog is shown: "Discard import? The selected file has not been imported yet."
 
-**Bulk Entry draft imports:** Within Bulk Entry, asset and cash-flow CSV imports replace the previous CSV-sourced draft rows for their target. Parser or row-validation errors reject the entire draft replacement; valid rows from the same file are not applied separately. Warnings alone do not block replacement. Canceling the system file picker leaves the draft unchanged and allows another import attempt. A new asset without a prior user-selected currency enters the draft blank when its CSV currency is unmapped, empty, or unrecognized; the user selects one before saving. A recognized CSV currency is preselected but remains editable. On reimport, a user-selected currency survives for the same new asset when the new CSV has no recognized currency. A recognized currency in the new CSV takes precedence, with feedback if it changes the user's choice. The saved snapshot changes only when the user saves the draft. This differs from importing records into a snapshot for an existing date.
+**Bulk Entry draft imports:** Within Bulk Entry, asset and cash-flow imports accept CSV and Excel (.xlsx) files. They replace the previous imported draft rows for their target. Parser or row-validation errors reject the entire draft replacement; valid rows from the same file are not applied separately. Warnings alone do not block replacement. Canceling the system file picker leaves the draft unchanged and allows another import attempt. A new asset without a prior user-selected currency enters the draft blank when its imported currency is unmapped, empty, or unrecognized; the user selects one before saving. A recognized currency is preselected but remains editable. On reimport, a user-selected currency survives for the same new asset when the new file has no recognized currency. A recognized currency in the new file takes precedence, with feedback if it changes the user's choice. The saved snapshot changes only when the user saves the draft. This differs from importing records into a snapshot for an existing date.
 
-Bulk Entry can remember asset CSV column mappings for named platforms. Selecting **Remember this mapping for future imports** reuses the mapping in the draft and saves it only when the snapshot commits. A matching saved mapping can import directly. A matching draft mapping opens the full preview. Platform Detail can edit or clear the saved mapping. Platform renames and backup restores preserve it.
+Bulk Entry can remember asset column mappings for named platforms. Selecting **Remember this mapping for future imports** reuses the mapping in the draft and saves it only when the snapshot commits. A matching saved mapping can import directly. A matching draft mapping opens the full preview. Platform Detail can edit or clear the saved mapping. Platform renames and backup restores preserve it.
 
-When CSV headers require manual mapping, Import and Bulk Entry show every data row before users confirm the column assignments. [Import Screen](UserInterfaceDesign.md#import-screen) defines the shared preview's presentation.
+Excel files must have exactly one worksheet, with headers in its first nonblank row. Formula cells use their saved results. A formula without a saved result or a cell containing an Excel error rejects the workbook. See [import formats](APIDesign.md#csv-import-format-specification).
+
+When file headers require manual mapping, Import and Bulk Entry show every data row before users confirm the column assignments. [Import Screen](UserInterfaceDesign.md#import-screen) defines the shared preview's presentation.
 
 ______________________________________________________________________
 

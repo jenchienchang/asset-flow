@@ -277,10 +277,10 @@ private struct ColumnMappingPickerCell: View {
   }
 }
 
-/// Sheet for mapping arbitrary CSV column headers to canonical AssetFlow columns.
+/// Sheet for mapping spreadsheet column headers to canonical AssetFlow columns.
 ///
-/// Presents a full CSV table preview with a dropdown above each column,
-/// allowing users to assign each CSV column to a canonical field or skip it.
+/// Presents a full table preview with a dropdown above each column,
+/// allowing users to assign each column to a canonical field or skip it.
 /// Auto-detected mappings are pre-selected.
 struct ColumnMappingSheet: View {
   @AppLocked private var isAppLocked
@@ -296,6 +296,7 @@ struct ColumnMappingSheet: View {
   let sampleRows: [[String]]
   let preparedColumnWidths: [CGFloat]
   private let accessibilityLabels: [String]
+  private let worksheetColumns: [Int]?
   private let platformFilterColumn: Int?
   let parentSize: CGSize
   let showsAlternatingRowBackgrounds: Bool
@@ -314,6 +315,7 @@ struct ColumnMappingSheet: View {
 
   init(
     rawHeaders: [String],
+    worksheetColumns: [Int]? = nil,
     schema: CSVColumnSchema,
     sampleRows: [[String]],
     preparedColumnWidths: [CGFloat],
@@ -332,7 +334,9 @@ struct ColumnMappingSheet: View {
     self.preparedColumnWidths = preparedColumnWidths
     let platformFilterColumn = schema.platformFilterColumn(in: rawHeaders)
     self.platformFilterColumn = platformFilterColumn
-    self.accessibilityLabels = Self.pickerAccessibilityLabels(headers: rawHeaders)
+    self.worksheetColumns = worksheetColumns
+    self.accessibilityLabels = Self.pickerAccessibilityLabels(
+      headers: rawHeaders, worksheetColumns: worksheetColumns)
     self.parentSize = parentSize
     self.showsAlternatingRowBackgrounds = showsAlternatingRowBackgrounds
     self.bulkEntryOptions = bulkEntryOptions
@@ -417,7 +421,7 @@ struct ColumnMappingSheet: View {
   private func sheetContent(table: some View) -> some View {
     VStack(spacing: 0) {
       VStack(alignment: .leading, spacing: 12) {
-        Text(String(localized: "Map CSV Columns", table: "Import"))
+        Text(String(localized: "Map Columns", table: "Import"))
           .font(.headline)
 
         Divider()
@@ -468,7 +472,7 @@ struct ColumnMappingSheet: View {
       }
       if options.replacesCSVValues {
         Text(
-          "Import replaces the existing CSV values for this platform in this draft.",
+          "Import replaces the previously imported values for this platform in this draft.",
           tableName: "Import"
         )
         .font(.callout)
@@ -538,7 +542,7 @@ struct ColumnMappingSheet: View {
   @ViewBuilder
   private var dataRows: some View {
     if sampleRows.isEmpty {
-      Text(String(localized: "No data rows in this CSV.", table: "Import"))
+      Text(String(localized: "No data rows in this file.", table: "Import"))
         .font(.caption)
         .foregroundStyle(.secondary)
         .padding(.leading, 8)
@@ -594,7 +598,9 @@ struct ColumnMappingSheet: View {
           .fontWeight(.semibold)
           .foregroundStyle(.secondary)
           .lineLimit(1)
-          .helpWhenUnlocked(rawHeaders[index])
+          .helpWhenUnlocked(
+            worksheetColumns == nil ? rawHeaders[index] : accessibilityLabels[index]
+          )
           .fixedSize(horizontal: true, vertical: false)
           .padding(.horizontal, ColumnMappingPreviewLayout.cellHorizontalPadding)
           .padding(.vertical, ColumnMappingPreviewLayout.headerVerticalPadding)
@@ -607,19 +613,22 @@ struct ColumnMappingSheet: View {
 
   // MARK: - Picker Cell
 
-  static func pickerAccessibilityLabels(headers: [String]) -> [String] {
+  static func pickerAccessibilityLabels(
+    headers: [String], worksheetColumns: [Int]? = nil
+  ) -> [String] {
     let normalizedHeaders = CSVColumnMapping.normalizedHeaders(headers)
     let counts = normalizedHeaders.reduce(into: [String: Int]()) { counts, header in
       counts[header, default: 0] += 1
     }
     return headers.enumerated().map { index, header in
       let normalized = normalizedHeaders[index]
+      let column = worksheetColumns?[index] ?? (index + 1)
       if normalized.isEmpty {
-        return String(localized: "Column \(index + 1)", table: "Import")
+        return String(localized: "Column \(column)", table: "Import")
       }
-      if counts[normalized, default: 0] > 1 {
+      if worksheetColumns != nil || counts[normalized, default: 0] > 1 {
         let title = header.trimmingCharacters(in: .whitespacesAndNewlines)
-        return String(localized: "Column \(index + 1): \(title)", table: "Import")
+        return String(localized: "Column \(column): \(title)", table: "Import")
       }
       return header
     }

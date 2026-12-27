@@ -21,11 +21,30 @@ import TabularData
 struct CSVRecord: Sendable {
   let row: Int
   let fields: [String]
+  let dateColumns: Set<Int>
+
+  nonisolated init(row: Int, fields: [String], dateColumns: Set<Int> = []) {
+    self.row = row
+    self.fields = fields
+    self.dateColumns = dateColumns
+  }
 }
 
 struct CSVDocument: Sendable {
   let headers: [String]
   let records: [CSVRecord]
+  let headerRow: Int
+  /// Original one-based column numbers for the compact worksheet positions.
+  let worksheetColumns: [Int]?
+
+  nonisolated init(
+    headers: [String], records: [CSVRecord], headerRow: Int = 1, worksheetColumns: [Int]? = nil
+  ) {
+    self.headers = headers
+    self.records = records
+    self.headerRow = headerRow
+    self.worksheetColumns = worksheetColumns
+  }
 }
 
 enum CSVRecordReaderError: Error, Sendable {

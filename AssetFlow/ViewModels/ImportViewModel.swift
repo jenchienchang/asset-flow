@@ -303,19 +303,19 @@ class ImportViewModel {
 
   private func apply(_ preparation: CSVImportPreparation, previewWidths: [CGFloat] = []) {
     switch preparation {
-    case .parsedAsset(let data, let result, _):
-      selectedFileData = data
+    case .parsedAsset(let source, let result, _):
+      selectedFileData = source.csvData
       applyAssetCSVResult(result)
       hasUnsavedChanges = true
 
-    case .parsedCashFlow(let data, let result):
-      selectedFileData = data
+    case .parsedCashFlow(let source, let result):
+      selectedFileData = source.csvData
       applyCashFlowCSVResult(result)
       hasUnsavedChanges = true
 
     case .needsMapping(
-      let data, _, let rawHeaders, let sampleRows, let partialMapping):
-      selectedFileData = data
+      let source, _, let rawHeaders, let sampleRows, let partialMapping):
+      selectedFileData = source.csvData
       pendingRawHeaders = rawHeaders
       pendingSampleRows = sampleRows
       pendingPreviewColumnWidths = previewWidths

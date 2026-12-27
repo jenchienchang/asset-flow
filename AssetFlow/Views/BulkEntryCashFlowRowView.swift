@@ -155,7 +155,7 @@ struct BulkEntryCashFlowRowView: View, Equatable {
   @ViewBuilder
   private var sourceBadge: some View {
     if row.source == .csv {
-      Text("CSV")
+      Text("Imported")
         .font(.caption2)
         .padding(.horizontal, 4)
         .padding(.vertical, 1)

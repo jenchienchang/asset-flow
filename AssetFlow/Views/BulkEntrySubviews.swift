@@ -459,8 +459,8 @@ struct BulkEntryCSVHeaderLoadingStatus: View {
       HStack(spacing: 8) {
         ProgressView()
           .controlSize(.small)
-          .accessibilityLabel("Loading CSV…")
-        Text("Loading CSV…")
+          .accessibilityLabel("Loading file…")
+        Text("Loading file…")
           .lineLimit(1)
           .accessibilityHidden(true)
         Button("Cancel", action: onCancel)
@@ -469,7 +469,7 @@ struct BulkEntryCSVHeaderLoadingStatus: View {
       HStack(spacing: 8) {
         ProgressView()
           .controlSize(.small)
-          .accessibilityLabel("Loading CSV…")
+          .accessibilityLabel("Loading file…")
         Button(action: onCancel) {
           Image(systemName: "xmark.circle")
         }
@@ -526,7 +526,7 @@ struct BulkEntryContentArea: View {
         Label("No Assets", systemImage: "tray")
       } description: {
         Text(
-          "Add a platform to start building your snapshot, or import assets from a CSV file."
+          "Add a platform to start building your snapshot, or import assets from a file."
         )
       } actions: {
         Button("Add Platform") {
@@ -764,10 +764,10 @@ struct BulkEntryPlatformSection: View, Equatable {
         Button {
           csvImportTarget.wrappedValue = .asset(platform: platform)
         } label: {
-          Label("Import CSV", systemImage: "doc.text")
+          Label("Import File", systemImage: "doc.text")
             .font(.callout)
         }
-        .helpWhenUnlocked("Import a CSV file to fill values for this platform")
+        .helpWhenUnlocked("Import a CSV or XLSX file to fill values for this platform")
 
         if platform.savedAssetCSVMapping != nil {
           Button {
@@ -868,10 +868,10 @@ struct BulkEntryCashFlowSection: View {
         Button {
           csvImportTarget = .cashFlow
         } label: {
-          Label("Import CSV", systemImage: "doc.text")
+          Label("Import File", systemImage: "doc.text")
             .font(.callout)
         }
-        .helpWhenUnlocked("Import cash flows from a CSV file")
+        .helpWhenUnlocked("Import cash flows from a CSV or XLSX file")
       }
     }
     .padding(.vertical, 8)

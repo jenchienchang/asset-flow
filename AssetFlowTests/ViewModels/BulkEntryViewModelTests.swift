@@ -1545,7 +1545,7 @@ struct BulkEntryViewModelTests {
     #expect(
       draft.lastImportFeedback?.message.contains(
         String(
-          localized: "Keep only one Platform column in the CSV, then try again.", table: "Import"))
+          localized: "Keep only one Platform column in the file, then try again.", table: "Import"))
         == true)
   }
 
@@ -1625,7 +1625,7 @@ struct BulkEntryViewModelTests {
     #expect(viewModel.lastImportFeedback?.severity == .success)
     #expect(
       viewModel.lastImportFeedback?.message.contains(
-        String(localized: "Used the saved CSV mapping for this platform.", table: "Snapshot"))
+        String(localized: "Used the saved column mapping for this platform.", table: "Snapshot"))
         == true)
 
     await viewModel.loadCSVForMapping(

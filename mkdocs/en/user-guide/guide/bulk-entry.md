@@ -26,7 +26,7 @@ Assets are organized into collapsible platform sections, sorted alphabetically. 
 - Asset count
 - Progress indicator (e.g., "3/5" means 3 out of 5 assets have been updated)
 - **Add Asset** button for inline asset creation
-- **Import CSV** button for per-platform CSV import
+- **Import File** button for per-platform CSV and XLSX imports
 
 ### Columns
 
@@ -73,28 +73,30 @@ Click **Add Platform** in the toolbar to open the new platform popover. Enter a 
 
 ![Add Platform popover](../../assets/images/bulk-entry-add-platform.png)
 
-## Per-Platform CSV Import
+## Per-Platform Import
 
-Each platform section has an **Import CSV** button that lets you import values from a CSV file directly into that platform group.
+Choose **Import File** in a platform section to bring in values from a CSV or Excel (.xlsx) file.
+
+Excel files must contain one worksheet. Put the column headers in the first nonblank row. If the sheet uses formulas, recalculate and save the workbook in Excel before importing. Bulk Entry reads the saved results.
 
 When you import:
 
-- **Matched assets** (same name, case-insensitive) have their New Value updated with the CSV value and receive a blue **CSV** badge.
-- **Unmatched assets** are added as new rows with a blue **CSV** badge and an editable currency picker.
+- **Matched assets** (same name, case-insensitive) have their New Value updated with the imported value and receive an **Imported** badge.
+- **Unmatched assets** are added as new rows with an **Imported** badge and an editable currency picker.
 
-If your CSV uses different column names, a **column mapping sheet** appears where you can assign each column to the correct field. The platform section sets the destination. If the file has a **Platform** column, rows that name another platform are skipped, including when you map columns or reuse saved assignments. The mapping preview labels this column **Used to filter rows**. Keep only one **Platform** header per file. Capitalization and surrounding whitespace do not distinguish headers. If you have no mapping for the platform and the CSV headers are recognized, the file imports directly. On the mapping sheet, select **Remember this mapping for future imports** to reuse those assignments. The mapping is saved after **Save Snapshot** succeeds. A matching file opens the preview again while the mapping is part of your draft. Once saved, the mapping can apply directly even if the file reorders its columns. Use **Edit Mapping…** to review assignments for a matching file, or manage the saved mapping in [Platforms](platforms.md). For more details on column mapping, see [Import CSV — Column Mapping](import-csv.md#column-mapping).
+If your file uses different column names, a **column mapping sheet** appears where you can assign each column to the correct field. The platform section sets the destination. If the file has a **Platform** column, rows that name another platform are skipped, including when you map columns or reuse saved assignments. The mapping preview labels this column **Used to filter rows**. Keep only one **Platform** header per file. Capitalization and surrounding whitespace do not distinguish headers. If you have no mapping for the platform and the headers are recognized, the file imports directly. On the mapping sheet, select **Remember this mapping for future imports** to reuse those assignments. The mapping is saved after **Save Snapshot** succeeds. A matching file opens the preview again while the mapping is part of your draft. Once saved, the mapping can apply directly even if the file reorders its columns. Use **Edit Mapping…** to review assignments for a matching file, or manage the saved mapping in [Platforms](platforms.md). For more details on column mapping, see [Import CSV — Column Mapping](import-csv.md#column-mapping).
 
 After the import, an alert summarizes the results — how many assets were updated, how many were added, and any rows that were skipped due to platform or currency mismatches.
 
-The **Currency** column is optional. A recognized CSV currency is preselected for a new asset, and you can change it in that asset's picker. If you skip the currency column, leave a cell blank, or supply an unrecognized code, a new asset without a prior choice has an empty picker. Select a currency for each included new asset before saving. The import alert identifies unrecognized codes.
+The **Currency** column is optional. A recognized currency from the file is preselected for a new asset, and you can change it in that asset's picker. If you skip the currency column, leave a cell blank, or supply an unrecognized code, a new asset without a prior choice has an empty picker. Select a currency for each included new asset before saving. The import alert identifies unrecognized codes.
 
-If you import another CSV for the same platform, your currency choice stays with a matching new asset when the new file has no recognized currency for it. A recognized currency in the new CSV takes precedence; the result alert calls out any change to your choice.
+If you import another file for the same platform, your currency choice stays with a matching new asset when the new file has no recognized currency for it. A recognized currency in the new file takes precedence; the result alert calls out any change to your choice.
 
 ![CSV import result](../../assets/images/bulk-entry-csv-import.png)
 
 !!! note
 
-    This per-platform CSV import is separate from the full **Import CSV** tool (++cmd+i++). It's a quick way to pull in values for a single platform without leaving the Bulk Entry view.
+    For imports outside Bulk Entry, use the **Import CSV** tool (++cmd+i++).
 
 ## Validation
 
@@ -126,15 +128,15 @@ Use the trash icon to remove a manually-added row. Use the **Include** toggle to
 
 Below the cash flow rows, a **Net Cash Flow** summary shows the total of all included rows' amounts. If your cash flows use multiple currencies, each currency's total is shown separately.
 
-### Cash Flow CSV Import
+### Cash Flow Import
 
-Click **Import CSV** in the cash flow section header to import cash flows from a CSV file. The expected columns are **Description** and **Amount** (required), plus an optional **Currency** column. If your CSV uses different column names, a column mapping sheet appears — same as with asset CSV import.
+Choose **Import File** in the cash flow section header to import from a CSV or Excel (.xlsx) file. The expected columns are **Description** and **Amount** (required), plus an optional **Currency** column. If your file uses different column names, a column mapping sheet appears, as it does for asset imports.
 
 After the import, an alert summarizes how many cash flows were updated or added.
 
 !!! note
 
-    Re-importing a CSV clears all previously imported cash flow rows before applying the new import.
+    A successful reimport replaces previously imported cash-flow rows in the draft.
 
 ### Cash Flow Validation
 

@@ -47,7 +47,8 @@ final class BulkEntryViewModel {
   /// Widths prepared before presenting the cash-flow mapping sheet.
   var pendingCashFlowPreviewColumnWidths: [CGFloat] = []
   var pendingCashFlowPartialMapping: [CanonicalColumn: Int] = [:]
-  var pendingCashFlowCSVData: Data?
+  private var pendingCashFlowImportSource: SpreadsheetImportSource?
+  var pendingCashFlowWorksheetColumns: [Int]? { pendingCashFlowImportSource?.worksheetColumns }
   var lastImportFeedback: CSVImportFeedback?
 
   private let modelContext: ModelContext
@@ -118,7 +119,8 @@ final class BulkEntryViewModel {
   /// Widths prepared before presenting the asset mapping sheet.
   var pendingPreviewColumnWidths: [CGFloat] = []
   var pendingPartialMapping: [CanonicalColumn: Int] = [:]
-  var pendingCSVData: Data?
+  private var pendingAssetImportSource: SpreadsheetImportSource?
+  var pendingAssetWorksheetColumns: [Int]? { pendingAssetImportSource?.worksheetColumns }
   var pendingCSVPlatform: BulkEntryPlatform = .unassigned
   private(set) var pendingRememberMapping = false
   private var assetMappingDrafts:
@@ -429,17 +431,14 @@ final class BulkEntryViewModel {
     isCSVImporting = true
     defer { isCSVImporting = false }
     do {
-      let data = try await CSVFileReader.read(from: url)
+      let source = try await BulkEntryFileReader.read(from: url)
       try Task.checkCancellation()
-      await loadCashFlowCSVForMapping(data: data)
+      await loadCashFlowForMapping(source: source)
     } catch is CancellationError {
       return
     } catch {
       guard (try? await authentication.waitForCSVAccess()) != nil else { return }
-      reportImportFailure(
-        String(
-          localized: "Could not open file. Please check the file is a valid CSV.",
-          table: "Import"))
+      reportImportFailure(Self.fileLoadErrorMessage(error))
     }
   }
 
@@ -465,12 +464,16 @@ final class BulkEntryViewModel {
   }
 
   func loadCashFlowCSVForMapping(data: Data) async {
+    await loadCashFlowForMapping(source: .csv(data))
+  }
+
+  private func loadCashFlowForMapping(source: SpreadsheetImportSource) async {
     lastImportFeedback = nil
     isCSVImporting = true
     defer { isCSVImporting = false }
     do {
       let preparation = try await CSVImportPreparationService.prepare(
-        data: data, schema: .cashFlow)
+        source: source, schema: .cashFlow)
       try Task.checkCancellation()
       switch preparation {
       case .parsedCashFlow(_, let result):
@@ -479,12 +482,12 @@ final class BulkEntryViewModel {
         lastImportFeedback = importResult.feedback
 
       case .needsMapping(
-        let data, _, let rawHeaders, let sampleRows, let partialMapping):
+        let source, _, let rawHeaders, let sampleRows, let partialMapping):
         let previewWidths = try await ColumnMappingPreviewLayout.prepareColumnWidths(
           headers: rawHeaders, rows: sampleRows, schema: .cashFlow,
           initialMapping: partialMapping)
         try await authentication.waitForCSVAccess()
-        pendingCashFlowCSVData = data
+        pendingCashFlowImportSource = source
         pendingCashFlowRawHeaders = rawHeaders
         pendingCashFlowSampleRows = sampleRows
         pendingCashFlowPreviewColumnWidths = previewWidths
@@ -506,13 +509,13 @@ final class BulkEntryViewModel {
   func confirmCashFlowColumnMapping(_ mapping: CSVColumnMapping) async
     -> CashFlowCSVImportResult?
   {
-    guard let data = pendingCashFlowCSVData else { return nil }
+    guard let source = pendingCashFlowImportSource else { return nil }
     cancelCashFlowColumnMapping()
     isCSVImporting = true
     defer { isCSVImporting = false }
     do {
       let preparation = try await CSVImportPreparationService.prepare(
-        data: data, mapping: mapping)
+        source: source, mapping: mapping)
       try await authentication.waitForCSVAccess()
       guard case .parsedCashFlow(_, let parseResult) = preparation else {
         return nil
@@ -531,7 +534,7 @@ final class BulkEntryViewModel {
 
   func cancelCashFlowColumnMapping() {
     showCashFlowColumnMappingSheet = false
-    pendingCashFlowCSVData = nil
+    pendingCashFlowImportSource = nil
     pendingCashFlowRawHeaders = []
     pendingCashFlowSampleRows = []
     pendingCashFlowPreviewColumnWidths = []
@@ -539,6 +542,14 @@ final class BulkEntryViewModel {
   }
 
   /// Stores a file-loading failure for the view to present to the user.
+  private static func fileLoadErrorMessage(_ error: Error) -> String {
+    if let worksheetError = error as? XLSXWorksheetReader.ReadError {
+      return worksheetError.localizedDescription
+    }
+    return String(
+      localized: "Could not open file. Choose a valid CSV or XLSX file.", table: "Import")
+  }
+
   func reportImportFailure(_ message: String) {
     lastImportFeedback = .failure(message)
   }
@@ -759,18 +770,15 @@ final class BulkEntryViewModel {
     isCSVImporting = true
     defer { isCSVImporting = false }
     do {
-      let data = try await CSVFileReader.read(from: url)
+      let source = try await BulkEntryFileReader.read(from: url)
       try Task.checkCancellation()
-      await loadCSVForMapping(
-        data: data, forPlatform: platform, forceMappingReview: forceMappingReview)
+      await loadAssetsForMapping(
+        source: source, forPlatform: platform, forceMappingReview: forceMappingReview)
     } catch is CancellationError {
       return
     } catch {
       guard (try? await authentication.waitForCSVAccess()) != nil else { return }
-      reportImportFailure(
-        String(
-          localized: "Could not open file. Please check the file is a valid CSV.",
-          table: "Import"))
+      reportImportFailure(Self.fileLoadErrorMessage(error))
     }
   }
 
@@ -781,6 +789,14 @@ final class BulkEntryViewModel {
 
   func loadCSVForMapping(
     data: Data, forPlatform platform: BulkEntryPlatform, forceMappingReview: Bool = false
+  ) async {
+    await loadAssetsForMapping(
+      source: .csv(data), forPlatform: platform, forceMappingReview: forceMappingReview)
+  }
+
+  private func loadAssetsForMapping(
+    source: SpreadsheetImportSource, forPlatform platform: BulkEntryPlatform,
+    forceMappingReview: Bool
   ) async {
     lastImportFeedback = nil
     isCSVImporting = true
@@ -794,7 +810,7 @@ final class BulkEntryViewModel {
           draft: mappingDraft, savedMapping: platform.savedAssetCSVMapping,
           forceMappingReview: forceMappingReview)
       let preparation = try await CSVImportPreparationService.prepare(
-        data: data, schema: .assetWithoutPlatform, bulkAssetOptions: options)
+        source: source, schema: .assetWithoutPlatform, bulkAssetOptions: options)
       try Task.checkCancellation()
       switch preparation {
       case .parsedAsset(_, let result, let usedSavedMapping):
@@ -803,12 +819,12 @@ final class BulkEntryViewModel {
         lastImportFeedback = importResult.feedback(usedSavedMapping: usedSavedMapping)
 
       case .needsMapping(
-        let data, _, let rawHeaders, let sampleRows, let partialMapping):
+        let source, _, let rawHeaders, let sampleRows, let partialMapping):
         let previewWidths = try await ColumnMappingPreviewLayout.prepareColumnWidths(
           headers: rawHeaders, rows: sampleRows, schema: .assetWithoutPlatform,
           initialMapping: partialMapping)
         try await authentication.waitForCSVAccess()
-        pendingCSVData = data
+        pendingAssetImportSource = source
         pendingCSVPlatform = platform
         pendingRawHeaders = rawHeaders
         pendingSampleRows = sampleRows
@@ -833,7 +849,7 @@ final class BulkEntryViewModel {
   func confirmColumnMapping(_ mapping: CSVColumnMapping, remember: Bool = false) async
     -> CSVImportResult?
   {
-    guard let data = pendingCSVData else { return nil }
+    guard let source = pendingAssetImportSource else { return nil }
     let platform = pendingCSVPlatform
     let bulkMapping = CSVColumnMapping(
       schema: .assetWithoutPlatform, columnMap: mapping.columnMap, rawHeaders: pendingRawHeaders)
@@ -842,7 +858,7 @@ final class BulkEntryViewModel {
     defer { isCSVImporting = false }
     do {
       let preparation = try await CSVImportPreparationService.prepare(
-        data: data, mapping: bulkMapping)
+        source: source, mapping: bulkMapping)
       try await authentication.waitForCSVAccess()
       guard case .parsedAsset(_, let parseResult, _) = preparation else {
         return nil
@@ -866,7 +882,7 @@ final class BulkEntryViewModel {
 
   func cancelColumnMapping() {
     showColumnMappingSheet = false
-    pendingCSVData = nil
+    pendingAssetImportSource = nil
     pendingCSVPlatform = .unassigned
     pendingRawHeaders = []
     pendingSampleRows = []
@@ -1104,7 +1120,7 @@ final class BulkEntryViewModel {
   private func unrecognizedCurrencyWarning(for row: AssetCSVRow) -> String {
     String(
       localized:
-        "Unrecognized CSV currency '\(row.currency)' for '\(row.assetName)'. Verify its currency before saving.",
+        "Unrecognized currency '\(row.currency)' for '\(row.assetName)'. Verify its currency before saving.",
       table: "Snapshot")
   }
 
@@ -1113,7 +1129,7 @@ final class BulkEntryViewModel {
   ) -> String {
     String(
       localized:
-        "Currency for '\(name)' changed from '\(oldCode)' to '\(newCode)' in this CSV.",
+        "Currency for '\(name)' changed from '\(oldCode)' to '\(newCode)' in this file.",
       table: "Snapshot")
   }
 

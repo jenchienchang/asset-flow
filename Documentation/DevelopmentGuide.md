@@ -44,6 +44,8 @@ open AssetFlow.xcodeproj
 
 ### Build, run, and test
 
+Xcode resolves the Bulk Entry workbook reader and its dependencies via Swift Package Manager. The shared workspace's [`Package.resolved`](../AssetFlow.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved) records the versions used by app builds.
+
 Open `AssetFlow.xcodeproj`, select the shared `AssetFlow` scheme and a macOS destination, then use Command-B to build or Command-R to run. From the repository root, a human contributor can run the project build entry point:
 
 ```bash

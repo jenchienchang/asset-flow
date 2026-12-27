@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		7ED0AD010000000000000003 /* ZIPFoundation in Frameworks */ = {isa = PBXBuildFile; productRef = 7ED0AD010000000000000002 /* ZIPFoundation */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		FF5D35BD2E9A9CE800C50B81 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -61,6 +65,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				7ED0AD010000000000000003 /* ZIPFoundation in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -130,6 +135,7 @@
 			);
 			name = AssetFlow;
 			packageProductDependencies = (
+				7ED0AD010000000000000002 /* ZIPFoundation */,
 			);
 			productName = AssetFlow;
 			productReference = FFF30E2C2E93982F00AB7EBD /* AssetFlow-Debug.app */;
@@ -164,6 +170,9 @@
 			);
 			mainGroup = FFF30E232E93982F00AB7EBD;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				7ED0AD010000000000000001 /* XCRemoteSwiftPackageReference "ZIPFoundation" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = FFF30E2D2E93982F00AB7EBD /* Products */;
 			projectDirPath = "";
@@ -713,6 +722,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		7ED0AD010000000000000001 /* XCRemoteSwiftPackageReference "ZIPFoundation" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/weichsel/ZIPFoundation.git";
+			requirement = {
+				kind = upToNextMinorVersion;
+				minimumVersion = 0.9.21;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		7ED0AD010000000000000002 /* ZIPFoundation */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7ED0AD010000000000000001 /* XCRemoteSwiftPackageReference "ZIPFoundation" */;
+			productName = ZIPFoundation;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = FFF30E242E93982F00AB7EBD /* Project object */;
 }

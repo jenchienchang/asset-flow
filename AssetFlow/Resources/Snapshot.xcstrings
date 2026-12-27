@@ -1,12 +1,12 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "Used the saved CSV mapping for this platform.": {
+    "Used the saved column mapping for this platform.": {
       "localizations": {
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "已使用此平台儲存的 CSV 欄位對應。"
+            "value": "已使用此平台儲存的欄位對應。"
           }
         }
       }
@@ -393,22 +393,22 @@
         }
       }
     },
-    "Currency for '%@' changed from '%@' to '%@' in this CSV.": {
+    "Currency for '%@' changed from '%@' to '%@' in this file.": {
       "localizations": {
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "「%1$@」的幣別已從「%2$@」改為本次 CSV 的「%3$@」。"
+            "value": "「%1$@」的幣別已從「%2$@」改為本次匯入檔案中的「%3$@」。"
           }
         }
       }
     },
-    "Unrecognized CSV currency '%@' for '%@'. Verify its currency before saving.": {
+    "Unrecognized currency '%@' for '%@'. Verify its currency before saving.": {
       "localizations": {
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "「%2$@」的 CSV 幣別「%1$@」無法辨識。儲存前請確認幣別。"
+            "value": "「%2$@」的匯入幣別「%1$@」無法辨識。儲存前請確認幣別。"
           }
         }
       }

@@ -25,11 +25,11 @@ import Testing
 @Suite("Bulk Entry CSV Loading Localization Tests")
 @MainActor
 struct BulkEntryCSVLoadingLocalizationTests {
-  @Test("CSV loading status has a Traditional Chinese translation")
+  @Test("File loading status has a Traditional Chinese translation")
   func loadingStatusLocalizes() throws {
     let path = try #require(Bundle.main.path(forResource: "zh-Hant", ofType: "lproj"))
     let bundle = try #require(Bundle(path: path))
-    #expect(String(localized: "Loading CSV…", bundle: bundle) == "正在載入 CSV…")
+    #expect(String(localized: "Loading file…", bundle: bundle) == "正在載入檔案⋯")
   }
 }
 
