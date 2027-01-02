@@ -2,10 +2,9 @@
 
 ## [0.10.0](https://github.com/jenchienchang/asset-flow/compare/v0.9.0...v0.10.0) (2027-01-02)
 
-
 ### Features
 
-* **bulk-entry:** support xlsx imports ([#51](https://github.com/jenchienchang/asset-flow/issues/51)) ([33a97a5](https://github.com/jenchienchang/asset-flow/commit/33a97a5922364c2135f7a967f4eda631406c919d))
+- **bulk-entry:** support xlsx imports ([#51](https://github.com/jenchienchang/asset-flow/issues/51)) ([33a97a5](https://github.com/jenchienchang/asset-flow/commit/33a97a5922364c2135f7a967f4eda631406c919d))
 
 ## [0.9.0](https://github.com/jenchienchang/asset-flow/compare/v0.8.1...v0.9.0) (2026-12-23)
 
