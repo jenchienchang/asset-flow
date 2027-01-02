@@ -910,10 +910,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#per-platform-csv-import" class="md-nav__link">
+  <a href="#per-platform-import" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Per-Platform CSV Import
+        Per-Platform Import
       
     </span>
   </a>
@@ -966,10 +966,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#cash-flow-csv-import" class="md-nav__link">
+  <a href="#cash-flow-import" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Cash Flow CSV Import
+        Cash Flow Import
       
     </span>
   </a>
@@ -1742,10 +1742,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#per-platform-csv-import" class="md-nav__link">
+  <a href="#per-platform-import" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Per-Platform CSV Import
+        Per-Platform Import
       
     </span>
   </a>
@@ -1798,10 +1798,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#cash-flow-csv-import" class="md-nav__link">
+  <a href="#cash-flow-import" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Cash Flow CSV Import
+        Cash Flow Import
       
     </span>
   </a>
@@ -1966,7 +1966,7 @@
 <li>Asset count</li>
 <li>Progress indicator (e.g., "3/5" means 3 out of 5 assets have been updated)</li>
 <li><strong>Add Asset</strong> button for inline asset creation</li>
-<li><strong>Import CSV</strong> button for per-platform CSV import</li>
+<li><strong>Import File</strong> button for per-platform CSV and XLSX imports</li>
 </ul>
 <h3 id="columns">Columns<a class="headerlink" href="#columns" title="Permanent link">&para;</a></h3>
 <table>
@@ -2029,21 +2029,22 @@
 <h3 id="adding-a-new-platform">Adding a New Platform<a class="headerlink" href="#adding-a-new-platform" title="Permanent link">&para;</a></h3>
 <p>Click <strong>Add Platform</strong> in the toolbar to open the new platform popover. Enter a unique platform name and click <strong>Add</strong>. A new platform section appears with one empty asset row, ready for editing.</p>
 <p><img alt="Add Platform popover" src="../../../assets/images/bulk-entry-add-platform.png" /></p>
-<h2 id="per-platform-csv-import">Per-Platform CSV Import<a class="headerlink" href="#per-platform-csv-import" title="Permanent link">&para;</a></h2>
-<p>Each platform section has an <strong>Import CSV</strong> button that lets you import values from a CSV file directly into that platform group.</p>
+<h2 id="per-platform-import">Per-Platform Import<a class="headerlink" href="#per-platform-import" title="Permanent link">&para;</a></h2>
+<p>Choose <strong>Import File</strong> in a platform section to bring in values from a CSV or Excel (.xlsx) file.</p>
+<p>Excel files must contain one worksheet. Put the column headers in the first nonblank row. If the sheet uses formulas, recalculate and save the workbook in Excel before importing. Bulk Entry reads the saved results.</p>
 <p>When you import:</p>
 <ul>
-<li><strong>Matched assets</strong> (same name, case-insensitive) have their New Value updated with the CSV value and receive a blue <strong>CSV</strong> badge.</li>
-<li><strong>Unmatched assets</strong> are added as new rows with a blue <strong>CSV</strong> badge and an editable currency picker.</li>
+<li><strong>Matched assets</strong> (same name, case-insensitive) have their New Value updated with the imported value and receive an <strong>Imported</strong> badge.</li>
+<li><strong>Unmatched assets</strong> are added as new rows with an <strong>Imported</strong> badge and an editable currency picker.</li>
 </ul>
-<p>If your CSV uses different column names, a <strong>column mapping sheet</strong> appears where you can assign each column to the correct field. The platform section sets the destination. If the file has a <strong>Platform</strong> column, rows that name another platform are skipped, including when you map columns or reuse saved assignments. The mapping preview labels this column <strong>Used to filter rows</strong>. Keep only one <strong>Platform</strong> header per file. Capitalization and surrounding whitespace do not distinguish headers. If you have no mapping for the platform and the CSV headers are recognized, the file imports directly. On the mapping sheet, select <strong>Remember this mapping for future imports</strong> to reuse those assignments. The mapping is saved after <strong>Save Snapshot</strong> succeeds. A matching file opens the preview again while the mapping is part of your draft. Once saved, the mapping can apply directly even if the file reorders its columns. Use <strong>Edit Mapping…</strong> to review assignments for a matching file, or manage the saved mapping in <a href="../platforms/">Platforms</a>. For more details on column mapping, see <a href="../import-csv/#column-mapping">Import CSV — Column Mapping</a>.</p>
+<p>If your file uses different column names, a <strong>column mapping sheet</strong> appears where you can assign each column to the correct field. The platform section sets the destination. If the file has a <strong>Platform</strong> column, rows that name another platform are skipped, including when you map columns or reuse saved assignments. The mapping preview labels this column <strong>Used to filter rows</strong>. Keep only one <strong>Platform</strong> header per file. Capitalization and surrounding whitespace do not distinguish headers. If you have no mapping for the platform and the headers are recognized, the file imports directly. On the mapping sheet, select <strong>Remember this mapping for future imports</strong> to reuse those assignments. The mapping is saved after <strong>Save Snapshot</strong> succeeds. A matching file opens the preview again while the mapping is part of your draft. Once saved, the mapping can apply directly even if the file reorders its columns. Use <strong>Edit Mapping…</strong> to review assignments for a matching file, or manage the saved mapping in <a href="../platforms/">Platforms</a>. For more details on column mapping, see <a href="../import-csv/#column-mapping">Import CSV — Column Mapping</a>.</p>
 <p>After the import, an alert summarizes the results — how many assets were updated, how many were added, and any rows that were skipped due to platform or currency mismatches.</p>
-<p>The <strong>Currency</strong> column is optional. A recognized CSV currency is preselected for a new asset, and you can change it in that asset's picker. If you skip the currency column, leave a cell blank, or supply an unrecognized code, a new asset without a prior choice has an empty picker. Select a currency for each included new asset before saving. The import alert identifies unrecognized codes.</p>
-<p>If you import another CSV for the same platform, your currency choice stays with a matching new asset when the new file has no recognized currency for it. A recognized currency in the new CSV takes precedence; the result alert calls out any change to your choice.</p>
+<p>The <strong>Currency</strong> column is optional. A recognized currency from the file is preselected for a new asset, and you can change it in that asset's picker. If you skip the currency column, leave a cell blank, or supply an unrecognized code, a new asset without a prior choice has an empty picker. Select a currency for each included new asset before saving. The import alert identifies unrecognized codes.</p>
+<p>If you import another file for the same platform, your currency choice stays with a matching new asset when the new file has no recognized currency for it. A recognized currency in the new file takes precedence; the result alert calls out any change to your choice.</p>
 <p><img alt="CSV import result" src="../../../assets/images/bulk-entry-csv-import.png" /></p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>This per-platform CSV import is separate from the full <strong>Import CSV</strong> tool (<span class="keys"><kbd class="key-command">Cmd</kbd><span>+</span><kbd class="key-i">I</kbd></span>). It's a quick way to pull in values for a single platform without leaving the Bulk Entry view.</p>
+<p>For imports outside Bulk Entry, use the <strong>Import CSV</strong> tool (<span class="keys"><kbd class="key-command">Cmd</kbd><span>+</span><kbd class="key-i">I</kbd></span>).</p>
 </div>
 <h2 id="validation">Validation<a class="headerlink" href="#validation" title="Permanent link">&para;</a></h2>
 <p>The toolbar displays validation warnings that must be resolved before saving:</p>
@@ -2066,12 +2067,12 @@
 <p>Use the trash icon to remove a manually-added row. Use the <strong>Include</strong> toggle to exclude a row without deleting it.</p>
 <h3 id="net-cash-flow-summary">Net Cash Flow Summary<a class="headerlink" href="#net-cash-flow-summary" title="Permanent link">&para;</a></h3>
 <p>Below the cash flow rows, a <strong>Net Cash Flow</strong> summary shows the total of all included rows' amounts. If your cash flows use multiple currencies, each currency's total is shown separately.</p>
-<h3 id="cash-flow-csv-import">Cash Flow CSV Import<a class="headerlink" href="#cash-flow-csv-import" title="Permanent link">&para;</a></h3>
-<p>Click <strong>Import CSV</strong> in the cash flow section header to import cash flows from a CSV file. The expected columns are <strong>Description</strong> and <strong>Amount</strong> (required), plus an optional <strong>Currency</strong> column. If your CSV uses different column names, a column mapping sheet appears — same as with asset CSV import.</p>
+<h3 id="cash-flow-import">Cash Flow Import<a class="headerlink" href="#cash-flow-import" title="Permanent link">&para;</a></h3>
+<p>Choose <strong>Import File</strong> in the cash flow section header to import from a CSV or Excel (.xlsx) file. The expected columns are <strong>Description</strong> and <strong>Amount</strong> (required), plus an optional <strong>Currency</strong> column. If your file uses different column names, a column mapping sheet appears, as it does for asset imports.</p>
 <p>After the import, an alert summarizes how many cash flows were updated or added.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>Re-importing a CSV clears all previously imported cash flow rows before applying the new import.</p>
+<p>A successful reimport replaces previously imported cash-flow rows in the draft.</p>
 </div>
 <h3 id="cash-flow-validation">Cash Flow Validation<a class="headerlink" href="#cash-flow-validation" title="Permanent link">&para;</a></h3>
 <p>The toolbar shows validation warnings for cash flow issues alongside asset warnings:</p>
@@ -2120,7 +2121,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 5, 2026 12:31:14 UTC">December 5, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="January 2, 2027 16:52:01 UTC">January 2, 2027</span>
   </span>
 
     

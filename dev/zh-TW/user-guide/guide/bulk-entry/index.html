@@ -910,10 +910,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#%E5%96%AE%E4%B8%80%E5%B9%B3%E5%8F%B0-csv-%E5%8C%AF%E5%85%A5" class="md-nav__link">
+  <a href="#%E5%96%AE%E4%B8%80%E5%B9%B3%E5%8F%B0%E5%8C%AF%E5%85%A5" class="md-nav__link">
     <span class="md-ellipsis">
       
-        單一平台 CSV 匯入
+        單一平台匯入
       
     </span>
   </a>
@@ -966,10 +966,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#%E7%8F%BE%E9%87%91%E6%B5%81-csv-%E5%8C%AF%E5%85%A5" class="md-nav__link">
+  <a href="#%E7%8F%BE%E9%87%91%E6%B5%81%E5%8C%AF%E5%85%A5" class="md-nav__link">
     <span class="md-ellipsis">
       
-        現金流 CSV 匯入
+        現金流匯入
       
     </span>
   </a>
@@ -1742,10 +1742,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#%E5%96%AE%E4%B8%80%E5%B9%B3%E5%8F%B0-csv-%E5%8C%AF%E5%85%A5" class="md-nav__link">
+  <a href="#%E5%96%AE%E4%B8%80%E5%B9%B3%E5%8F%B0%E5%8C%AF%E5%85%A5" class="md-nav__link">
     <span class="md-ellipsis">
       
-        單一平台 CSV 匯入
+        單一平台匯入
       
     </span>
   </a>
@@ -1798,10 +1798,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#%E7%8F%BE%E9%87%91%E6%B5%81-csv-%E5%8C%AF%E5%85%A5" class="md-nav__link">
+  <a href="#%E7%8F%BE%E9%87%91%E6%B5%81%E5%8C%AF%E5%85%A5" class="md-nav__link">
     <span class="md-ellipsis">
       
-        現金流 CSV 匯入
+        現金流匯入
       
     </span>
   </a>
@@ -1966,7 +1966,7 @@
 <li>資產數量</li>
 <li>進度指標（例如「3/5」表示 5 項資產中有 3 項已更新）</li>
 <li><strong>新增資產</strong>按鈕，用於直接建立資產</li>
-<li><strong>匯入 CSV</strong> 按鈕，用於單一平台的 CSV 匯入</li>
+<li><strong>匯入檔案</strong>按鈕，用於匯入單一平台的 CSV 或 XLSX 檔案</li>
 </ul>
 <h3 id="%E6%AC%84%E4%BD%8D">欄位<a class="headerlink" href="#%E6%AC%84%E4%BD%8D" title="Permanent link">&para;</a></h3>
 <table>
@@ -2029,21 +2029,22 @@
 <h3 id="%E6%96%B0%E5%A2%9E%E5%B9%B3%E5%8F%B0">新增平台<a class="headerlink" href="#%E6%96%B0%E5%A2%9E%E5%B9%B3%E5%8F%B0" title="Permanent link">&para;</a></h3>
 <p>點選工具列中的<strong>新增平台</strong>，開啟新平台彈出視窗。輸入唯一的平台名稱後點選<strong>新增</strong>。新的平台區塊會出現，包含一列空白的資產列，可立即開始編輯。</p>
 <p><img alt="新增平台彈出視窗" src="../../../../assets/images/bulk-entry-add-platform.png" /></p>
-<h2 id="%E5%96%AE%E4%B8%80%E5%B9%B3%E5%8F%B0-csv-%E5%8C%AF%E5%85%A5">單一平台 CSV 匯入<a class="headerlink" href="#%E5%96%AE%E4%B8%80%E5%B9%B3%E5%8F%B0-csv-%E5%8C%AF%E5%85%A5" title="Permanent link">&para;</a></h2>
-<p>每個平台區塊都有一個<strong>匯入 CSV</strong> 按鈕，讓你從 CSV 檔案直接匯入數值到該平台群組。</p>
+<h2 id="%E5%96%AE%E4%B8%80%E5%B9%B3%E5%8F%B0%E5%8C%AF%E5%85%A5">單一平台匯入<a class="headerlink" href="#%E5%96%AE%E4%B8%80%E5%B9%B3%E5%8F%B0%E5%8C%AF%E5%85%A5" title="Permanent link">&para;</a></h2>
+<p>在平台區塊中選擇<strong>匯入檔案</strong>，即可從 CSV 或 Excel（.xlsx）檔案帶入該平台的數值。</p>
+<p>Excel 檔案須只有一張工作表，欄位標題應放在第一個非空白列。若工作表含有公式，請先在 Excel 重新計算並儲存。批次輸入會讀取已儲存的公式結果。</p>
 <p>匯入時：</p>
 <ul>
-<li><strong>匹配的資產</strong>（名稱相同，不區分大小寫）會更新其新值，並標上藍色 <strong>CSV</strong> 標籤。</li>
-<li><strong>未匹配的資產</strong>會作為新列加入，並標上藍色 <strong>CSV</strong> 標籤，幣別可透過下拉選單編輯。</li>
+<li><strong>匹配的資產</strong>（名稱相同，不區分大小寫）會更新其新值，並標上<strong>已匯入</strong>標籤。</li>
+<li><strong>未匹配的資產</strong>會作為新列加入，並標上<strong>已匯入</strong>標籤，幣別可透過下拉選單編輯。</li>
 </ul>
-<p>如果你的 CSV 使用不同的欄位名稱，會出現<strong>欄位對應表</strong>，讓你將每個欄位指定為正確的欄位。匯入的區塊會決定目標平台。若檔案有 <strong>Platform</strong> 欄，指定其他平台的資料列會略過，手動指定或套用已儲存的欄位對應時也是如此。對應預覽會將此欄標示為<strong>用於篩選資料列</strong>。每個檔案只能有一個 <strong>Platform</strong> 欄。比對標題時會忽略大小寫和前後空白。如果平台沒有欄位對應且系統能辨識 CSV 標題，檔案會直接匯入。在對應表勾選<strong>記住此欄位對應以供日後匯入</strong>，即可在草稿中再次使用對應，並在成功<strong>儲存快照</strong>時一併儲存。草稿中的對應遇到相符檔案時會再次開啟預覽。儲存後，即使檔案調整欄位順序，仍可直接套用對應。若要檢查相符檔案的欄位對應，選擇<strong>編輯欄位對應⋯</strong>，也可以到<a href="../platforms/">平台</a>管理已儲存的對應。更多關於欄位對應的詳情，請參閱<a href="../import-csv/#%E6%AC%84%E4%BD%8D%E5%B0%8D%E6%87%89">匯入 CSV — 欄位對應</a>。</p>
+<p>如果檔案使用不同的欄位名稱，會出現<strong>欄位對應表</strong>，讓你將每個欄位指定為正確的欄位。匯入的區塊會決定目標平台。若檔案有 <strong>Platform</strong> 欄，指定其他平台的資料列會略過，手動指定或套用已儲存的欄位對應時也是如此。對應預覽會將此欄標示為<strong>用於篩選資料列</strong>。每個檔案只能有一個 <strong>Platform</strong> 欄。比對標題時會忽略大小寫和前後空白。如果平台沒有欄位對應且系統能辨識標題，檔案會直接匯入。在對應表勾選<strong>記住此欄位對應以供日後匯入</strong>，即可在草稿中再次使用對應，並在成功<strong>儲存快照</strong>時一併儲存。草稿中的對應遇到相符檔案時會再次開啟預覽。儲存後，即使檔案調整欄位順序，仍可直接套用對應。若要檢查相符檔案的欄位對應，選擇<strong>編輯欄位對應⋯</strong>，也可以到<a href="../platforms/">平台</a>管理已儲存的對應。更多關於欄位對應的詳情，請參閱<a href="../import-csv/#%E6%AC%84%E4%BD%8D%E5%B0%8D%E6%87%89">匯入 CSV — 欄位對應</a>。</p>
 <p>匯入後，系統會顯示結果摘要：更新了多少資產、新增了多少資產，以及因平台或幣別不匹配而跳過的列。</p>
-<p><strong>幣別</strong>欄位為選填。CSV 中可辨識的幣別會預先選入新資產的下拉選單，你仍可修改。若略過幣別欄位、儲存格留白，或提供無法辨識的代碼，尚未手動選過幣別的新資產會以空白幣別加入。儲存前，請為每筆已包含的新資產選擇幣別。匯入結果也會指出無法辨識的代碼。</p>
-<p>若再次將 CSV 匯入同一平台，且新檔案沒有提供可辨識的幣別，先前為同一筆新資產選擇的幣別會保留。若新 CSV 提供可辨識的幣別，則以新檔案為準；若因此變更了你的選擇，匯入結果會說明。</p>
+<p><strong>幣別</strong>欄位為選填。檔案中可辨識的幣別會預先選入新資產的下拉選單，你仍可修改。若略過幣別欄位、儲存格留白，或提供無法辨識的代碼，尚未手動選過幣別的新資產會以空白幣別加入。儲存前，請為每筆已包含的新資產選擇幣別。匯入結果也會指出無法辨識的代碼。</p>
+<p>若再次將檔案匯入同一平台，且新檔案沒有提供可辨識的幣別，先前為同一筆新資產選擇的幣別會保留。若新檔案提供可辨識的幣別，則以新檔案為準；若因此變更了你的選擇，匯入結果會說明。</p>
 <p><img alt="CSV 匯入結果" src="../../../../assets/images/bulk-entry-csv-import.png" /></p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>此單一平台 CSV 匯入與完整的<strong>匯入 CSV</strong> 工具（<span class="keys"><kbd class="key-command">Cmd</kbd><span>+</span><kbd class="key-i">I</kbd></span>）是分開的。這是一種在不離開批次輸入畫面的情況下，快速帶入單一平台數值的方式。</p>
+<p>若要在批次輸入以外匯入資料，可使用<strong>匯入 CSV</strong> 工具（<span class="keys"><kbd class="key-command">Cmd</kbd><span>+</span><kbd class="key-i">I</kbd></span>）。</p>
 </div>
 <h2 id="%E9%A9%97%E8%AD%89">驗證<a class="headerlink" href="#%E9%A9%97%E8%AD%89" title="Permanent link">&para;</a></h2>
 <p>工具列會顯示必須在儲存前解決的驗證警告：</p>
@@ -2066,12 +2067,12 @@
 <p>使用垃圾桶圖示可移除手動新增的列。使用<strong>包含</strong>開關可排除某列而不刪除它。</p>
 <h3 id="%E6%B7%A8%E7%8F%BE%E9%87%91%E6%B5%81%E6%91%98%E8%A6%81">淨現金流摘要<a class="headerlink" href="#%E6%B7%A8%E7%8F%BE%E9%87%91%E6%B5%81%E6%91%98%E8%A6%81" title="Permanent link">&para;</a></h3>
 <p>在現金流列下方，<strong>淨現金流</strong>摘要會顯示所有已包含列的金額總計。如果你的現金流使用多種幣別，每種幣別的總計會分別顯示。</p>
-<h3 id="%E7%8F%BE%E9%87%91%E6%B5%81-csv-%E5%8C%AF%E5%85%A5">現金流 CSV 匯入<a class="headerlink" href="#%E7%8F%BE%E9%87%91%E6%B5%81-csv-%E5%8C%AF%E5%85%A5" title="Permanent link">&para;</a></h3>
-<p>點選現金流區段標題中的<strong>匯入 CSV</strong>，可從 CSV 檔案匯入現金流。預期欄位為<strong>說明</strong>與<strong>金額</strong>（必填），以及選填的<strong>幣別</strong>欄位。如果你的 CSV 使用不同的欄位名稱，會出現欄位對應表，與資產 CSV 匯入相同。</p>
+<h3 id="%E7%8F%BE%E9%87%91%E6%B5%81%E5%8C%AF%E5%85%A5">現金流匯入<a class="headerlink" href="#%E7%8F%BE%E9%87%91%E6%B5%81%E5%8C%AF%E5%85%A5" title="Permanent link">&para;</a></h3>
+<p>選擇現金流區段標題中的<strong>匯入檔案</strong>，即可從 CSV 或 Excel（.xlsx）檔案匯入現金流。預期欄位為<strong>說明</strong>與<strong>金額</strong>（必填），以及選填的<strong>幣別</strong>欄位。如果檔案使用不同的欄位名稱，會出現欄位對應表，與資產匯入相同。</p>
 <p>匯入後，系統會顯示更新或新增了多少筆現金流的摘要。</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>重新匯入 CSV 會先清除所有先前匯入的現金流列，再套用新的匯入內容。</p>
+<p>重新匯入成功後，草稿中先前匯入的現金流列會由新資料取代。</p>
 </div>
 <h3 id="%E7%8F%BE%E9%87%91%E6%B5%81%E9%A9%97%E8%AD%89">現金流驗證<a class="headerlink" href="#%E7%8F%BE%E9%87%91%E6%B5%81%E9%A9%97%E8%AD%89" title="Permanent link">&para;</a></h3>
 <p>工具列會在資產警告旁一併顯示現金流的驗證警告：</p>
@@ -2120,7 +2121,7 @@
     <span class="md-icon" title="最後更新">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="2026年12月5日 12:31:14 UTC">2026年12月5日</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="2027年1月2日 16:52:01 UTC">2027年1月2日</span>
   </span>
 
     
