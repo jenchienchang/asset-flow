@@ -150,13 +150,15 @@ struct BulkEntryView: View {
       }
       .modifier(
         CSVFileImporter(
-          presentation: $csvFileImport, allowedContentTypes: [.commaSeparatedText, .plainText]
+          presentation: $csvFileImport,
+          allowedContentTypes: [.commaSeparatedText, .plainText]
+            + [UTType(filenameExtension: "xlsx")].compactMap { $0 }
         ) { target, result in
           switch result {
           case .failure:
             viewModel.reportImportFailure(
               String(
-                localized: "Could not open file. Please check the file is a valid CSV.",
+                localized: "Could not open file. Choose a valid CSV or XLSX file.",
                 table: "Import"))
             showImportResultAlert(for: viewModel.lastImportFeedback)
             viewModel.lastImportFeedback = nil
@@ -192,6 +194,7 @@ struct BulkEntryView: View {
         ) {
           ColumnMappingSheet(
             rawHeaders: viewModel.pendingRawHeaders,
+            worksheetColumns: viewModel.pendingAssetWorksheetColumns,
             schema: .assetWithoutPlatform,
             sampleRows: viewModel.pendingSampleRows,
             preparedColumnWidths: viewModel.pendingPreviewColumnWidths,
@@ -228,6 +231,7 @@ struct BulkEntryView: View {
         ) {
           ColumnMappingSheet(
             rawHeaders: viewModel.pendingCashFlowRawHeaders,
+            worksheetColumns: viewModel.pendingCashFlowWorksheetColumns,
             schema: .cashFlow,
             sampleRows: viewModel.pendingCashFlowSampleRows,
             preparedColumnWidths: viewModel.pendingCashFlowPreviewColumnWidths,
@@ -381,7 +385,10 @@ struct BulkEntryView: View {
 
   private func showImportResultAlert(for feedback: CSVImportFeedback?) {
     guard let feedback else { return }
-    importResultTitle = feedback.title
+    importResultTitle =
+      feedback.severity == .success
+      ? String(localized: "File Import", table: "Import")
+      : feedback.title
     importResultMessage = feedback.message
     showImportResult = true
   }

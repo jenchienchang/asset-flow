@@ -100,7 +100,7 @@ enum ColumnMappingPreviewLayout {
 
   nonisolated static func columnWidths(
     headers: [String],
-    rows: [[String]]
+    rows: [SpreadsheetFields]
   ) throws -> [CGFloat] {
     let captionFont = NSFont.preferredFont(forTextStyle: .caption1)
     let headerFont = NSFont.systemFont(ofSize: captionFont.pointSize, weight: .semibold)
@@ -117,8 +117,9 @@ enum ColumnMappingPreviewLayout {
       if rowIndex.isMultiple(of: 256) {
         try Task.checkCancellation()
       }
-      for columnIndex in 0..<min(row.count, widths.count) {
-        let text = displayValue(row[columnIndex])
+      row.forEachStoredValue { columnIndex, value in
+        guard widths.indices.contains(columnIndex) else { return }
+        let text = displayValue(value)
         let textWidth = ceil((text as NSString).size(withAttributes: captionAttributes).width)
         widths[columnIndex] = max(widths[columnIndex], textWidth + cellInsets)
       }
@@ -149,7 +150,7 @@ enum ColumnMappingPreviewLayout {
   @MainActor
   static func prepareColumnWidths(
     headers: [String],
-    rows: [[String]],
+    rows: [SpreadsheetFields],
     schema: CSVColumnSchema,
     initialMapping: [CanonicalColumn: Int]
   ) async throws -> [CGFloat] {
@@ -198,29 +199,62 @@ enum ColumnMappingPreviewLayout {
   static func maxSheetWidth(parentWidth: CGFloat) -> CGFloat {
     max(1, parentWidth - 32)
   }
+
+  static func columnOffsets(for widths: [CGFloat]) -> [CGFloat] {
+    var offsets: [CGFloat] = [0]
+    offsets.reserveCapacity(widths.count + 1)
+    var offset: CGFloat = 0
+    for width in widths {
+      offset += width
+      offsets.append(offset)
+    }
+    return offsets
+  }
 }
 
 struct ColumnMappingPreviewDataRow: View {
-  let values: [String]
+  let values: SpreadsheetFields
   let columnWidths: [CGFloat]
+  var columnOffsets: [CGFloat]?
 
   var body: some View {
-    HStack(spacing: 0) {
-      ForEach(columnWidths.indices, id: \.self) { columnIndex in
-        let value = columnIndex < values.count ? values[columnIndex] : ""
-        Text(ColumnMappingPreviewLayout.displayValue(value))
-          .font(.caption)
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
-          .helpWhenUnlocked(value)
-          .fixedSize(horizontal: true, vertical: false)
-          .padding(.horizontal, ColumnMappingPreviewLayout.cellHorizontalPadding)
-          .padding(.vertical, ColumnMappingPreviewLayout.cellVerticalPadding)
-          .frame(
-            width: columnWidths[columnIndex],
-            alignment: .leading)
+    switch values {
+    case .dense:
+      HStack(spacing: 0) {
+        ForEach(columnWidths.indices, id: \.self) { column in
+          cell(values[column], width: columnWidths[column])
+        }
       }
+
+    case .sparse(let populated):
+      let offsets = columnOffsets ?? ColumnMappingPreviewLayout.columnOffsets(for: columnWidths)
+      let columns = populated.keys.filter { columnWidths.indices.contains($0) }.sorted()
+      HStack(spacing: 0) {
+        if columns.count < columnWidths.count {
+          cell("", width: 0).hidden()
+        }
+        ForEach(columns.indices, id: \.self) { index in
+          let column = columns[index]
+          let previousEnd = index == 0 ? 0 : offsets[columns[index - 1] + 1]
+          let gap = offsets[column] - previousEnd
+          if gap > 0 { Color.clear.frame(width: gap, height: 0) }
+          cell(values[column], width: columnWidths[column])
+        }
+      }
+      .frame(width: offsets.last, alignment: .leading)
     }
+  }
+
+  private func cell(_ value: String, width: CGFloat) -> some View {
+    Text(ColumnMappingPreviewLayout.displayValue(value))
+      .font(.caption)
+      .foregroundStyle(.secondary)
+      .lineLimit(1)
+      .helpWhenUnlocked(value)
+      .fixedSize(horizontal: true, vertical: false)
+      .padding(.horizontal, ColumnMappingPreviewLayout.cellHorizontalPadding)
+      .padding(.vertical, ColumnMappingPreviewLayout.cellVerticalPadding)
+      .frame(width: width, alignment: .leading)
   }
 }
 
@@ -277,10 +311,10 @@ private struct ColumnMappingPickerCell: View {
   }
 }
 
-/// Sheet for mapping arbitrary CSV column headers to canonical AssetFlow columns.
+/// Sheet for mapping spreadsheet column headers to canonical AssetFlow columns.
 ///
-/// Presents a full CSV table preview with a dropdown above each column,
-/// allowing users to assign each CSV column to a canonical field or skip it.
+/// Presents a full table preview with a dropdown above each column,
+/// allowing users to assign each column to a canonical field or skip it.
 /// Auto-detected mappings are pre-selected.
 struct ColumnMappingSheet: View {
   @AppLocked private var isAppLocked
@@ -293,9 +327,10 @@ struct ColumnMappingSheet: View {
 
   let rawHeaders: [String]
   let schema: CSVColumnSchema
-  let sampleRows: [[String]]
+  let sampleRows: [SpreadsheetFields]
   let preparedColumnWidths: [CGFloat]
   private let accessibilityLabels: [String]
+  private let worksheetColumns: [Int]?
   private let platformFilterColumn: Int?
   let parentSize: CGSize
   let showsAlternatingRowBackgrounds: Bool
@@ -314,8 +349,9 @@ struct ColumnMappingSheet: View {
 
   init(
     rawHeaders: [String],
+    worksheetColumns: [Int]? = nil,
     schema: CSVColumnSchema,
-    sampleRows: [[String]],
+    sampleRows: [SpreadsheetFields],
     preparedColumnWidths: [CGFloat],
     initialMapping: [CanonicalColumn: Int],
     parentSize: CGSize,
@@ -332,7 +368,9 @@ struct ColumnMappingSheet: View {
     self.preparedColumnWidths = preparedColumnWidths
     let platformFilterColumn = schema.platformFilterColumn(in: rawHeaders)
     self.platformFilterColumn = platformFilterColumn
-    self.accessibilityLabels = Self.pickerAccessibilityLabels(headers: rawHeaders)
+    self.worksheetColumns = worksheetColumns
+    self.accessibilityLabels = Self.pickerAccessibilityLabels(
+      headers: rawHeaders, worksheetColumns: worksheetColumns)
     self.parentSize = parentSize
     self.showsAlternatingRowBackgrounds = showsAlternatingRowBackgrounds
     self.bulkEntryOptions = bulkEntryOptions
@@ -417,7 +455,7 @@ struct ColumnMappingSheet: View {
   private func sheetContent(table: some View) -> some View {
     VStack(spacing: 0) {
       VStack(alignment: .leading, spacing: 12) {
-        Text(String(localized: "Map CSV Columns", table: "Import"))
+        Text(String(localized: "Map Columns", table: "Import"))
           .font(.headline)
 
         Divider()
@@ -468,7 +506,7 @@ struct ColumnMappingSheet: View {
       }
       if options.replacesCSVValues {
         Text(
-          "Import replaces the existing CSV values for this platform in this draft.",
+          "Import replaces the previously imported values for this platform in this draft.",
           tableName: "Import"
         )
         .font(.callout)
@@ -538,16 +576,19 @@ struct ColumnMappingSheet: View {
   @ViewBuilder
   private var dataRows: some View {
     if sampleRows.isEmpty {
-      Text(String(localized: "No data rows in this CSV.", table: "Import"))
+      Text(String(localized: "No data rows in this file.", table: "Import"))
         .font(.caption)
         .foregroundStyle(.secondary)
         .padding(.leading, 8)
         .frame(height: ColumnMappingPreviewLayout.dataRowHeight, alignment: .leading)
     } else {
+      let widths = columnWidths
+      let offsets = ColumnMappingPreviewLayout.columnOffsets(for: widths)
       ForEach(sampleRows.indices, id: \.self) { rowIndex in
         ColumnMappingPreviewDataRow(
           values: sampleRows[rowIndex],
-          columnWidths: columnWidths
+          columnWidths: widths,
+          columnOffsets: offsets
         )
         .background {
           if let backgroundColor = ColumnMappingPreviewLayout.dataRowBackgroundColor(
@@ -594,7 +635,9 @@ struct ColumnMappingSheet: View {
           .fontWeight(.semibold)
           .foregroundStyle(.secondary)
           .lineLimit(1)
-          .helpWhenUnlocked(rawHeaders[index])
+          .helpWhenUnlocked(
+            worksheetColumns == nil ? rawHeaders[index] : accessibilityLabels[index]
+          )
           .fixedSize(horizontal: true, vertical: false)
           .padding(.horizontal, ColumnMappingPreviewLayout.cellHorizontalPadding)
           .padding(.vertical, ColumnMappingPreviewLayout.headerVerticalPadding)
@@ -607,19 +650,22 @@ struct ColumnMappingSheet: View {
 
   // MARK: - Picker Cell
 
-  static func pickerAccessibilityLabels(headers: [String]) -> [String] {
+  static func pickerAccessibilityLabels(
+    headers: [String], worksheetColumns: [Int]? = nil
+  ) -> [String] {
     let normalizedHeaders = CSVColumnMapping.normalizedHeaders(headers)
     let counts = normalizedHeaders.reduce(into: [String: Int]()) { counts, header in
       counts[header, default: 0] += 1
     }
     return headers.enumerated().map { index, header in
       let normalized = normalizedHeaders[index]
+      let column = worksheetColumns?[index] ?? (index + 1)
       if normalized.isEmpty {
-        return String(localized: "Column \(index + 1)", table: "Import")
+        return String(localized: "Column \(column)", table: "Import")
       }
-      if counts[normalized, default: 0] > 1 {
+      if worksheetColumns != nil || counts[normalized, default: 0] > 1 {
         let title = header.trimmingCharacters(in: .whitespacesAndNewlines)
-        return String(localized: "Column \(index + 1): \(title)", table: "Import")
+        return String(localized: "Column \(column): \(title)", table: "Import")
       }
       return header
     }

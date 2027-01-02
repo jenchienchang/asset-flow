@@ -37,7 +37,17 @@ enum CSVFileReader {
   }
 }
 
-/// Performs file-independent CSV preparation on the generic executor.
+/// Reads a Bulk Entry import into the format used for mapping and validation.
+nonisolated enum BulkEntryFileReader {
+  @concurrent
+  static func read(from url: URL) async throws -> SpreadsheetImportSource {
+    let data = try await CSVFileReader.read(from: url)
+    guard url.pathExtension.lowercased() == "xlsx" else { return .csv(data) }
+    return .worksheet(try XLSXWorksheetReader.read(data))
+  }
+}
+
+/// Performs spreadsheet preparation on the generic executor.
 enum CSVImportPreparationService {
 
   nonisolated static func prepare(
@@ -45,28 +55,44 @@ enum CSVImportPreparationService {
     schema: CSVColumnSchema,
     bulkAssetOptions: BulkAssetCSVImportOptions? = nil
   ) async throws -> CSVImportPreparation {
+    try await prepare(source: .csv(data), schema: schema, bulkAssetOptions: bulkAssetOptions)
+  }
+
+  @concurrent
+  nonisolated static func prepare(
+    source: SpreadsheetImportSource,
+    schema: CSVColumnSchema,
+    bulkAssetOptions: BulkAssetCSVImportOptions? = nil
+  ) async throws -> CSVImportPreparation {
     try Task.checkCancellation()
     let document: CSVDocument
-    do {
-      document = try await CSVRecordReader.readCancellable(
-        data, preservingRawHeaders: schema.usesPlatformColumnForFiltering)
-    } catch is CancellationError {
-      throw CancellationError()
-    } catch {
-      // Preserve the parser's row-level diagnostic for malformed CSV data.
-      return try await parsedPreparation(data: data, schema: schema, mapping: nil)
+    switch source {
+    case .csv(let data):
+      do {
+        document = try await CSVRecordReader.readCancellable(
+          data, preservingRawHeaders: schema.usesPlatformColumnForFiltering)
+      } catch is CancellationError {
+        throw CancellationError()
+      } catch {
+        // Preserve the parser's row-level diagnostic for malformed CSV data.
+        return try await prepare(source: source, schema: schema, mapping: nil)
+      }
+
+    case .worksheet(let worksheet):
+      document = worksheet
     }
     let headers = document.headers
 
     if schema.usesPlatformColumnForFiltering,
-      case .failure(let error) = CSVParsingService.bulkAssetPlatformColumn(in: headers)
+      case .failure(let error) = CSVParsingService.bulkAssetPlatformColumn(
+        in: headers, headerRow: document.headerRow)
     {
       let result = CSVParseResult<AssetCSVRow>(rows: [], errors: [error], warnings: [])
-      return .parsedAsset(data: data, result: result)
+      return .parsedAsset(source: source, result: result)
     }
 
     guard !headers.isEmpty else {
-      return try await prepare(data: data, schema: schema, mapping: nil)
+      return try await prepare(source: source, schema: schema, mapping: nil)
     }
 
     let draft = bulkAssetOptions?.draft.rememberedMapping
@@ -79,7 +105,7 @@ enum CSVImportPreparationService {
       let result = try await CSVParsingService.parseAssetCSVAsync(
         document: document, mapping: matchingSaved, importPlatform: nil)
       try Task.checkCancellation()
-      return .parsedAsset(data: data, result: result, usedSavedMapping: true)
+      return .parsedAsset(source: source, result: result, usedSavedMapping: true)
     }
 
     let requiresReview =
@@ -90,7 +116,7 @@ enum CSVImportPreparationService {
     switch CSVParsingService.autoDetectMapping(headers: headers, schema: schema) {
     case .matched(let mapping):
       guard requiresReview else {
-        return try await prepare(data: data, schema: schema, mapping: nil)
+        return try await prepare(source: source, schema: schema, mapping: nil)
       }
       partialMapping = mapping.columnMap
 
@@ -109,7 +135,7 @@ enum CSVImportPreparationService {
       previewMapping = partialMapping
     }
     return .needsMapping(
-      data: data,
+      source: source,
       schema: schema,
       rawHeaders: headers,
       sampleRows: document.records.map(\.fields),
@@ -120,47 +146,67 @@ enum CSVImportPreparationService {
     data: Data,
     mapping: CSVColumnMapping
   ) async throws -> CSVImportPreparation {
+    try await prepare(source: .csv(data), mapping: mapping)
+  }
+
+  @concurrent
+  nonisolated static func prepare(
+    source: SpreadsheetImportSource,
+    mapping: CSVColumnMapping
+  ) async throws -> CSVImportPreparation {
     try Task.checkCancellation()
-    return try await prepare(data: data, schema: mapping.schema, mapping: mapping)
+    return try await prepare(source: source, schema: mapping.schema, mapping: mapping)
   }
 
   private nonisolated static func prepare(
-    data: Data,
+    source: SpreadsheetImportSource,
     schema: CSVColumnSchema,
     mapping: CSVColumnMapping?
   ) async throws -> CSVImportPreparation {
-    let preparation = try await parsedPreparation(data: data, schema: schema, mapping: mapping)
-    try Task.checkCancellation()
-    return preparation
-  }
-
-  private nonisolated static func parsedPreparation(
-    data: Data,
-    schema: CSVColumnSchema,
-    mapping: CSVColumnMapping?
-  ) async throws -> CSVImportPreparation {
-    switch schema {
-    case .asset, .assetWithoutPlatform:
+    let preparation: CSVImportPreparation
+    switch (source, schema) {
+    case (.csv(let data), .asset), (.csv(let data), .assetWithoutPlatform):
       let result: CSVParseResult<AssetCSVRow>
       if let mapping {
         result = try await CSVParsingService.parseAssetCSVAsync(
           data: data, mapping: mapping, importPlatform: nil)
       } else {
-        result = try await CSVParsingService.parseAssetCSVAsync(
-          data: data, importPlatform: nil)
+        result = try await CSVParsingService.parseAssetCSVAsync(data: data, importPlatform: nil)
       }
-      return .parsedAsset(data: data, result: result)
+      preparation = .parsedAsset(source: source, result: result)
 
-    case .cashFlow:
+    case (.csv(let data), .cashFlow):
       let result: CSVParseResult<CashFlowCSVRow>
       if let mapping {
-        result = try await CSVParsingService.parseCashFlowCSVAsync(
-          data: data, mapping: mapping)
+        result = try await CSVParsingService.parseCashFlowCSVAsync(data: data, mapping: mapping)
       } else {
         result = try await CSVParsingService.parseCashFlowCSVAsync(data: data)
       }
-      return .parsedCashFlow(data: data, result: result)
+      preparation = .parsedCashFlow(source: source, result: result)
+
+    case (.worksheet(let document), .asset), (.worksheet(let document), .assetWithoutPlatform):
+      let result: CSVParseResult<AssetCSVRow>
+      if let mapping {
+        result = try await CSVParsingService.parseAssetCSVAsync(
+          document: document, mapping: mapping, importPlatform: nil)
+      } else {
+        result = try await CSVParsingService.parseAssetCSVAsync(
+          document: document, importPlatform: nil)
+      }
+      preparation = .parsedAsset(source: source, result: result)
+
+    case (.worksheet(let document), .cashFlow):
+      let result: CSVParseResult<CashFlowCSVRow>
+      if let mapping {
+        result = try await CSVParsingService.parseCashFlowCSVAsync(
+          document: document, mapping: mapping)
+      } else {
+        result = try await CSVParsingService.parseCashFlowCSVAsync(document: document)
+      }
+      preparation = .parsedCashFlow(source: source, result: result)
     }
+    try Task.checkCancellation()
+    return preparation
   }
 }
 
@@ -246,6 +292,12 @@ nonisolated enum CSVParsingService {
         warnings: [])
     }
 
+    return try await parseAssetCSVAsync(document: document, importPlatform: importPlatform)
+  }
+
+  nonisolated static func parseAssetCSVAsync(
+    document: CSVDocument, importPlatform: String?
+  ) async throws -> CSVParseResult<AssetCSVRow> {
     guard !document.headers.isEmpty else {
       return emptyFileResult()
     }
@@ -328,6 +380,12 @@ nonisolated enum CSVParsingService {
         warnings: [])
     }
 
+    return try await parseCashFlowCSVAsync(document: document)
+  }
+
+  nonisolated static func parseCashFlowCSVAsync(
+    document: CSVDocument
+  ) async throws -> CSVParseResult<CashFlowCSVRow> {
     guard !document.headers.isEmpty else {
       return emptyFileResult()
     }
@@ -465,11 +523,10 @@ extension CSVParsingService {
     var warnings = headers.warnings
 
     for record in records {
-      let fields = record.fields
-      if isEmptyRow(fields) { continue }
+      if record.fields.isBlank { continue }
 
       switch parseAssetRow(
-        fields: fields, rowNumber: record.row,
+        record,
         headers: headers, importPlatform: importPlatform)
       {
       case .error(let err):
@@ -500,11 +557,10 @@ extension CSVParsingService {
     var warnings = headers.warnings
 
     for record in records {
-      let fields = record.fields
-      if isEmptyRow(fields) { continue }
+      if record.fields.isBlank { continue }
 
       switch parseCashFlowRow(
-        fields: fields, rowNumber: record.row,
+        record,
         headers: headers)
       {
       case .error(let err):
@@ -537,11 +593,10 @@ extension CSVParsingService {
 
     for record in records {
       try Task.checkCancellation()
-      let fields = record.fields
-      if isEmptyRow(fields) { continue }
+      if record.fields.isBlank { continue }
 
       switch parseAssetRow(
-        fields: fields, rowNumber: record.row,
+        record,
         headers: headers, importPlatform: importPlatform)
       {
       case .error(let err):
@@ -573,11 +628,10 @@ extension CSVParsingService {
 
     for record in records {
       try Task.checkCancellation()
-      let fields = record.fields
-      if isEmptyRow(fields) { continue }
+      if record.fields.isBlank { continue }
 
       switch parseCashFlowRow(
-        fields: fields, rowNumber: record.row,
+        record,
         headers: headers)
       {
       case .error(let err):
@@ -601,11 +655,12 @@ extension CSVParsingService {
 extension CSVParsingService {
 
   private nonisolated static func parseAssetRow(
-    fields: [String],
-    rowNumber: Int,
+    _ record: CSVRecord,
     headers: AssetCSVHeaders,
     importPlatform: String?
   ) -> RowParseResult<AssetCSVRow> {
+    let fields = record.fields
+    let rowNumber = record.row
     let name = fieldValue(fields: fields, index: headers.nameIndex)
     if name.isEmpty {
       return .error(
@@ -615,12 +670,12 @@ extension CSVParsingService {
     }
 
     let raw = fieldValue(fields: fields, index: headers.valueIndex)
-    guard let marketValue = parseDecimalValue(raw) else {
+    let isDate = record.dateColumns.contains(headers.valueIndex)
+    guard !isDate, let marketValue = parseDecimalValue(raw) else {
       return .error(
         CSVError(
           row: rowNumber, column: "Market Value",
-          message: localizedImportMessage(
-            "Cannot parse '\(raw)' as a number.")))
+          message: monetaryFieldError(raw, row: rowNumber, isDate: isDate)))
     }
 
     let platform = resolveAssetPlatform(
@@ -642,10 +697,11 @@ extension CSVParsingService {
   }
 
   private nonisolated static func parseCashFlowRow(
-    fields: [String],
-    rowNumber: Int,
+    _ record: CSVRecord,
     headers: CashFlowCSVHeaders
   ) -> RowParseResult<CashFlowCSVRow> {
+    let fields = record.fields
+    let rowNumber = record.row
     let desc = fieldValue(
       fields: fields, index: headers.descIndex)
     if desc.isEmpty {
@@ -657,12 +713,12 @@ extension CSVParsingService {
 
     let raw = fieldValue(
       fields: fields, index: headers.amountIndex)
-    guard let amount = parseDecimalValue(raw) else {
+    let isDate = record.dateColumns.contains(headers.amountIndex)
+    guard !isDate, let amount = parseDecimalValue(raw) else {
       return .error(
         CSVError(
           row: rowNumber, column: "Amount",
-          message: localizedImportMessage(
-            "Cannot parse '\(raw)' as a number.")))
+          message: monetaryFieldError(raw, row: rowNumber, isDate: isDate)))
     }
 
     var warnings: [CSVWarning] = []
@@ -685,7 +741,7 @@ extension CSVParsingService {
   }
 
   private nonisolated static func resolveAssetPlatform(
-    fields: [String],
+    fields: SpreadsheetFields,
     headers: AssetCSVHeaders,
     importPlatform: String?
   ) -> String {
@@ -758,16 +814,9 @@ extension CSVParsingService {
   }
 
   private nonisolated static func fieldValue(
-    fields: [String], index: Int
+    fields: SpreadsheetFields, index: Int
   ) -> String {
-    guard index < fields.count else { return "" }
-    return fields[index].trimmingCharacters(in: .whitespaces)
-  }
-
-  private nonisolated static func isEmptyRow(_ fields: [String]) -> Bool {
-    fields.allSatisfy {
-      $0.trimmingCharacters(in: .whitespaces).isEmpty
-    }
+    fields[index].trimmingCharacters(in: .whitespaces)
   }
 
   nonisolated static func emptyFileResult<T>() -> CSVParseResult<T> {
@@ -787,13 +836,22 @@ extension CSVParsingService {
       rows: [], errors: [err], warnings: warnings)
   }
 
+  private nonisolated static func monetaryFieldError(_ raw: String, row: Int, isDate: Bool)
+    -> String
+  {
+    if isDate {
+      return localizedImportMessage(
+        "A date or time in row \(row) cannot be used as a monetary value.")
+    }
+    return localizedImportMessage("Cannot parse '\(raw)' as a number.")
+  }
+
   nonisolated static func parseDecimalValue(_ raw: String) -> Decimal? {
     var cleaned = raw.trimmingCharacters(in: .whitespaces)
     cleaned = String(cleaned.filter { !Constants.Parsing.currencySymbols.contains($0) })
     cleaned = cleaned.replacingOccurrences(of: ",", with: "")
     cleaned = cleaned.trimmingCharacters(in: .whitespaces)
-    guard !cleaned.isEmpty else { return nil }
-    return Decimal(string: cleaned)
+    return Decimal.parseStrict(cleaned)
   }
 
   nonisolated static func detectAssetDuplicates(

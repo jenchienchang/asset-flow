@@ -151,7 +151,7 @@ struct ColumnMappingPreviewLayoutTests {
           CSVMappingSheetPresentation(isPresented: $state.showsSheet) {
             ColumnMappingSheet(
               rawHeaders: ["Price", "Symbol"], schema: .assetWithoutPlatform,
-              sampleRows: [["125", "Dummy asset"]], preparedColumnWidths: [140, 140],
+              sampleRows: [.dense(["125", "Dummy asset"])], preparedColumnWidths: [140, 140],
               initialMapping: [:], parentSize: CGSize(width: 800, height: 600),
               onConfirm: { _, _ in }, onCancel: {})
           }
@@ -291,7 +291,7 @@ struct ColumnMappingPreviewLayoutTests {
             rawHeaders: columnWidths.indices.map { "Column \($0)" },
             schema: .assetWithoutPlatform,
             sampleRows: Array(
-              repeating: columnWidths.indices.map { _ in "A" }, count: rowCount),
+              repeating: .dense(columnWidths.indices.map { _ in "A" }), count: rowCount),
             preparedColumnWidths: columnWidths,
             initialMapping: [:],
             parentSize: CGSize(width: 1200, height: 800),
@@ -304,7 +304,7 @@ struct ColumnMappingPreviewLayoutTests {
   private func sheetHost(
     columnWidths: [CGFloat], rowCount: Int, parentSize: CGSize
   ) -> NSHostingView<some View> {
-    let rows = Array(repeating: ["A", "1"], count: rowCount)
+    let rows = Array(repeating: SpreadsheetFields.dense(["A", "1"]), count: rowCount)
     let host = NSHostingView(
       rootView: ColumnMappingSheet(
         rawHeaders: ["Symbol", "Price"],
@@ -356,17 +356,37 @@ struct ColumnMappingPreviewLayoutTests {
   func columnWidthsIncludeLaterLongValues() throws {
     let widths = try ColumnMappingPreviewLayout.columnWidths(
       headers: ["Holding", "Currency"],
-      rows: [["Short", "USD"], [String(repeating: "Wide value ", count: 12), "EUR"]])
+      rows: [
+        .dense(["Short", "USD"]), .dense([String(repeating: "Wide value ", count: 12), "EUR"]),
+      ])
 
     #expect(widths.count == 2)
     #expect(widths[0] > widths[1])
     #expect(widths[1] < 160)
   }
 
+  @Test("A sparse preview measures text in its mapped column")
+  func columnWidthsIncludeSparseValues() throws {
+    let value = String(repeating: "Wide value ", count: 12)
+    let widths = try ColumnMappingPreviewLayout.columnWidths(
+      headers: ["A", "B", "C"], rows: [.sparse([2: value])])
+    let expected = try ColumnMappingPreviewLayout.columnWidths(
+      headers: ["A", "B", "C"], rows: [.dense(["", "", value])])
+
+    #expect(widths == expected)
+
+    let sparse = NSHostingView(
+      rootView: ColumnMappingPreviewDataRow(values: .sparse([2: value]), columnWidths: widths))
+    let dense = NSHostingView(
+      rootView: ColumnMappingPreviewDataRow(
+        values: .dense(["", "", value]), columnWidths: expected))
+    #expect(sparse.fittingSize == dense.fittingSize)
+  }
+
   @Test("Short CSV values have no fixed text-cell width floor")
   func shortValuesFollowTheirMeasuredTextWidth() throws {
     let widths = try ColumnMappingPreviewLayout.columnWidths(
-      headers: ["A", "B"], rows: [["1", "2"]])
+      headers: ["A", "B"], rows: [.dense(["1", "2"])])
 
     #expect(widths.count == 2)
     #expect(widths.allSatisfy { $0 > 0 && $0 < 116 })
@@ -404,7 +424,7 @@ struct ColumnMappingPreviewLayoutTests {
     ]
     for value in values {
       let width = try ColumnMappingPreviewLayout.columnWidths(
-        headers: ["Holding"], rows: [[value]])[0]
+        headers: ["Holding"], rows: [.dense([value])])[0]
       let text = NSHostingView(
         rootView: Text(value)
           .font(.caption)
@@ -421,7 +441,7 @@ struct ColumnMappingPreviewLayoutTests {
   func columnMeasurementRunsInBackground() async throws {
     let widths = try await Task.detached {
       try ColumnMappingPreviewLayout.columnWidths(
-        headers: ["Holding"], rows: [[String(repeating: "Wide ", count: 20)]])
+        headers: ["Holding"], rows: [.dense([String(repeating: "Wide ", count: 20)])])
     }.value
 
     #expect(widths[0] > 160)
@@ -442,13 +462,13 @@ struct ColumnMappingPreviewLayoutTests {
     let longValue =
       "This CSV value is long enough to need a wider column in the mapping preview."
     let shortWidths = try ColumnMappingPreviewLayout.columnWidths(
-      headers: ["Holding"], rows: [["Short"]])
+      headers: ["Holding"], rows: [.dense(["Short"])])
     let longWidths = try ColumnMappingPreviewLayout.columnWidths(
-      headers: ["Holding"], rows: [[longValue]])
+      headers: ["Holding"], rows: [.dense([longValue])])
     let short = NSHostingView(
-      rootView: ColumnMappingPreviewDataRow(values: ["Short"], columnWidths: shortWidths))
+      rootView: ColumnMappingPreviewDataRow(values: .dense(["Short"]), columnWidths: shortWidths))
     let long = NSHostingView(
-      rootView: ColumnMappingPreviewDataRow(values: [longValue], columnWidths: longWidths))
+      rootView: ColumnMappingPreviewDataRow(values: .dense([longValue]), columnWidths: longWidths))
 
     #expect(long.fittingSize.height == short.fittingSize.height)
     #expect(long.fittingSize.width > short.fittingSize.width)
@@ -457,9 +477,9 @@ struct ColumnMappingPreviewLayoutTests {
   @Test("Data rows retain the original caption height and vertical padding")
   func originalRowHeightIsPreserved() throws {
     let widths = try ColumnMappingPreviewLayout.columnWidths(
-      headers: ["Holding"], rows: [["Short"]])
+      headers: ["Holding"], rows: [.dense(["Short"])])
     let row = NSHostingView(
-      rootView: ColumnMappingPreviewDataRow(values: ["Short"], columnWidths: widths))
+      rootView: ColumnMappingPreviewDataRow(values: .dense(["Short"]), columnWidths: widths))
     let originalCell = NSHostingView(
       rootView: Text("Short")
         .font(.caption)

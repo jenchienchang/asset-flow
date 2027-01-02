@@ -20,6 +20,60 @@ import SwiftData
 
 // MARK: - Decimal Extensions
 extension Decimal {
+  /// Parses a complete decimal token using the interchange format.
+  nonisolated static func parseStrict(_ text: String) -> Decimal? {
+    let bytes = Array(text.utf8)
+    guard !bytes.isEmpty else { return nil }
+
+    var index = 0
+    if bytes[index] == 0x2B || bytes[index] == 0x2D {
+      index += 1
+    }
+
+    var digitCount = 0
+    consumeDigits(in: bytes, index: &index, count: &digitCount)
+    if index < bytes.count, bytes[index] == 0x2E {
+      index += 1
+      consumeDigits(in: bytes, index: &index, count: &digitCount)
+    }
+    guard digitCount > 0 else { return nil }
+
+    if index < bytes.count, bytes[index] == 0x45 || bytes[index] == 0x65 {
+      index += 1
+      if index < bytes.count,
+        bytes[index] == 0x2B || bytes[index] == 0x2D
+      {
+        index += 1
+      }
+      var exponentDigits = 0
+      consumeDigits(
+        in: bytes,
+        index: &index,
+        count: &exponentDigits)
+      guard exponentDigits > 0 else { return nil }
+    }
+
+    guard index == bytes.count,
+      let decimal = Decimal(
+        string: text,
+        locale: Locale(identifier: "en_US_POSIX")),
+      decimal.isFinite,
+      !decimal.isNaN
+    else { return nil }
+    return decimal
+  }
+
+  private nonisolated static func consumeDigits(
+    in bytes: [UInt8],
+    index: inout Int,
+    count: inout Int
+  ) {
+    while index < bytes.count, bytes[index].isASCIIDigit {
+      count += 1
+      index += 1
+    }
+  }
+
   var doubleValue: Double {
     NSDecimalNumber(decimal: self).doubleValue
   }
@@ -321,5 +375,11 @@ extension Date {
     components.day = 1
     components.second = -1
     return Calendar.current.date(byAdding: components, to: startOfDay) ?? self
+  }
+}
+
+extension UInt8 {
+  nonisolated var isASCIIDigit: Bool {
+    (0x30...0x39).contains(self)
   }
 }

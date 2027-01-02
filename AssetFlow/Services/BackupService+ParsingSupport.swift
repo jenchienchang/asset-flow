@@ -129,7 +129,7 @@ extension BackupService {
     guard bytes.count >= 20 else { return nil }
 
     let digitOffsets = [0, 1, 2, 3, 5, 6, 8, 9, 11, 12, 14, 15, 17, 18]
-    guard digitOffsets.allSatisfy({ isASCIIDigit(bytes[$0]) }),
+    guard digitOffsets.allSatisfy({ bytes[$0].isASCIIDigit }),
       bytes[4] == 0x2D,
       bytes[7] == 0x2D,
       bytes[10] == 0x54,
@@ -143,7 +143,7 @@ extension BackupService {
       hasFractionalSeconds = true
       index += 1
       let fractionStart = index
-      while index < bytes.count, isASCIIDigit(bytes[index]) {
+      while index < bytes.count, bytes[index].isASCIIDigit {
         index += 1
       }
       guard index > fractionStart else { return nil }
@@ -172,11 +172,11 @@ extension BackupService {
 
     guard bytes[index] == 0x2B || bytes[index] == 0x2D,
       index + 6 == bytes.count,
-      isASCIIDigit(bytes[index + 1]),
-      isASCIIDigit(bytes[index + 2]),
+      bytes[index + 1].isASCIIDigit,
+      bytes[index + 2].isASCIIDigit,
       bytes[index + 3] == 0x3A,
-      isASCIIDigit(bytes[index + 4]),
-      isASCIIDigit(bytes[index + 5])
+      bytes[index + 4].isASCIIDigit,
+      bytes[index + 5].isASCIIDigit
     else { return false }
     index += 6
     return true
@@ -202,61 +202,7 @@ extension BackupService {
   }
 
   nonisolated static func strictDecimal(_ value: String) -> Decimal? {
-    let text = scalar(value)
-    let bytes = Array(text.utf8)
-    guard !bytes.isEmpty else { return nil }
-
-    var index = 0
-    if bytes[index] == 0x2B || bytes[index] == 0x2D {
-      index += 1
-    }
-
-    var digitCount = 0
-    consumeDigits(in: bytes, index: &index, count: &digitCount)
-    if index < bytes.count, bytes[index] == 0x2E {
-      index += 1
-      consumeDigits(in: bytes, index: &index, count: &digitCount)
-    }
-    guard digitCount > 0 else { return nil }
-
-    if index < bytes.count, bytes[index] == 0x45 || bytes[index] == 0x65 {
-      index += 1
-      if index < bytes.count,
-        bytes[index] == 0x2B || bytes[index] == 0x2D
-      {
-        index += 1
-      }
-      var exponentDigits = 0
-      consumeDigits(
-        in: bytes,
-        index: &index,
-        count: &exponentDigits)
-      guard exponentDigits > 0 else { return nil }
-    }
-
-    guard index == bytes.count,
-      let decimal = Decimal(
-        string: text,
-        locale: Locale(identifier: "en_US_POSIX")),
-      decimal.isFinite,
-      !decimal.isNaN
-    else { return nil }
-    return decimal
-  }
-
-  private nonisolated static func consumeDigits(
-    in bytes: [UInt8],
-    index: inout Int,
-    count: inout Int
-  ) {
-    while index < bytes.count, isASCIIDigit(bytes[index]) {
-      count += 1
-      index += 1
-    }
-  }
-
-  private nonisolated static func isASCIIDigit(_ byte: UInt8) -> Bool {
-    byte >= 0x30 && byte <= 0x39
+    Decimal.parseStrict(scalar(value))
   }
 
   nonisolated static func issue(
@@ -270,11 +216,5 @@ extension BackupService {
       row: record?.row,
       column: column,
       detail: detail)
-  }
-}
-
-extension UInt8 {
-  fileprivate var isASCIIDigit: Bool {
-    self >= 0x30 && self <= 0x39
   }
 }

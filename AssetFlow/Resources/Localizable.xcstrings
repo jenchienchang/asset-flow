@@ -1,6 +1,66 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Loading file…" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在載入檔案⋯"
+          }
+        }
+      }
+    },
+    "Add a platform to start building your snapshot, or import assets from a file." : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新增平台以建立快照，或從檔案匯入資產。"
+          }
+        }
+      }
+    },
+    "Import File" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "匯入檔案"
+          }
+        }
+      }
+    },
+    "Import a CSV or XLSX file to fill values for this platform" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "匯入 CSV 或 XLSX 檔案以填入此平台的數值"
+          }
+        }
+      }
+    },
+    "Import cash flows from a CSV or XLSX file" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "從 CSV 或 XLSX 檔案匯入現金流"
+          }
+        }
+      }
+    },
+    "Imported" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已匯入"
+          }
+        }
+      }
+    },
     "1W" : {
       "localizations" : {
         "zh-Hant" : {

@@ -100,16 +100,33 @@ struct CSVParseResult<T: Sendable>: Sendable {
   var isValid: Bool { errors.isEmpty }
 }
 
-/// Background result for the first phase of a CSV import.
+enum SpreadsheetImportSource: Sendable {
+  case csv(Data)
+  case worksheet(CSVDocument)
+
+  var worksheetColumns: [Int]? {
+    guard case .worksheet(let document) = self else { return nil }
+    return document.worksheetColumns
+  }
+
+  var csvData: Data? {
+    guard case .csv(let data) = self else { return nil }
+    return data
+  }
+}
+
+/// Background result for the first phase of a spreadsheet import.
 enum CSVImportPreparation: Sendable {
-  case parsedAsset(data: Data, result: CSVParseResult<AssetCSVRow>, usedSavedMapping: Bool = false)
-  case parsedCashFlow(data: Data, result: CSVParseResult<CashFlowCSVRow>)
+  case parsedAsset(
+    source: SpreadsheetImportSource, result: CSVParseResult<AssetCSVRow>,
+    usedSavedMapping: Bool = false)
+  case parsedCashFlow(source: SpreadsheetImportSource, result: CSVParseResult<CashFlowCSVRow>)
   /// `sampleRows` contains all parsed data rows for the mapping preview.
   case needsMapping(
-    data: Data,
+    source: SpreadsheetImportSource,
     schema: CSVColumnSchema,
     rawHeaders: [String],
-    sampleRows: [[String]],
+    sampleRows: [SpreadsheetFields],
     partialMapping: [CanonicalColumn: Int])
 }
 

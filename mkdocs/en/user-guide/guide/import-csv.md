@@ -94,7 +94,7 @@ The sheet displays a preview of your CSV data with a dropdown above each column.
 
 !!! note
 
-    Column mapping is also available for per-platform CSV imports in the [Bulk Entry](bulk-entry.md#per-platform-csv-import) view. In that case, the **Platform** option is not shown since the platform is already determined by which section you're importing into.
+    Column mapping is also available for per-platform CSV and XLSX imports in the [Bulk Entry](bulk-entry.md#per-platform-import) view. In that case, the **Platform** option is not shown since the platform is already determined by which section you're importing into.
 
 ---
 

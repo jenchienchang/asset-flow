@@ -17,7 +17,10 @@
 
 import Foundation
 
-typealias BackupCSVRecord = CSVRecord
+nonisolated struct BackupCSVRecord: Sendable {
+  let row: Int
+  let fields: [String]
+}
 
 struct BackupCSVDocument {
   let records: [BackupCSVRecord]
@@ -36,7 +39,10 @@ extension BackupService {
       guard !document.headers.isEmpty else { return [] }
       return [
         BackupCSVRecord(row: 1, fields: document.headers)
-      ] + document.records
+      ]
+        + document.records.compactMap { record in
+          record.fields.denseValues.map { BackupCSVRecord(row: record.row, fields: $0) }
+        }
     } catch let error as CSVRecordReaderError {
       throw BackupError.validationFailed([
         BackupValidationIssue(

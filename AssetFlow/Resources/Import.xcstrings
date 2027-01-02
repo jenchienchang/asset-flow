@@ -1,6 +1,86 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "A date or time in row %lld cannot be used as a monetary value." : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第 %lld 列的日期或時間無法用作金額。"
+          }
+        }
+      }
+    },
+    "Bulk Entry requires an XLSX file with exactly one worksheet." : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "批次輸入需要只有一張工作表的 XLSX 檔案。"
+          }
+        }
+      }
+    },
+    "Cell %@ has no usable saved value." : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "儲存格 %@ 沒有可用的已儲存值。"
+          }
+        }
+      }
+    },
+    "Could not open file. Choose a valid CSV or XLSX file." : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法開啟檔案。請選擇有效的 CSV 或 XLSX 檔案。"
+          }
+        }
+      }
+    },
+    "File Import" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "檔案匯入"
+          }
+        }
+      }
+    },
+    "Map Columns" : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "對應欄位"
+          }
+        }
+      }
+    },
+    "Import replaces the previously imported values for this platform in this draft." : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "匯入後會取代此草稿中先前匯入此平台的數值。"
+          }
+        }
+      }
+    },
+    "No data rows in this file." : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此檔案沒有資料列。"
+          }
+        }
+      }
+    },
     "Blank or duplicate headers allow a one-time import only." : {
       "localizations" : {
         "zh-Hant" : {
@@ -21,12 +101,22 @@
         }
       }
     },
-    "Keep only one Platform column in the CSV, then try again." : {
+    "Keep only one Platform column in row %lld, then try again." : {
       "localizations" : {
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請在 CSV 中只保留一個 Platform 欄位，然後再試一次。"
+            "value" : "請在第 %lld 列只保留一個 Platform 欄位，然後再試一次。"
+          }
+        }
+      }
+    },
+    "Keep only one Platform column in the file, then try again." : {
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請在檔案中只保留一個 Platform 欄位，然後再試一次。"
           }
         }
       }

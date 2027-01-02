@@ -105,7 +105,7 @@ struct CSVImportResult {
     if usedSavedMapping && !hasErrors {
       message +=
         "\n\n"
-        + String(localized: "Used the saved CSV mapping for this platform.", table: "Snapshot")
+        + String(localized: "Used the saved column mapping for this platform.", table: "Snapshot")
     }
     return CSVImportFeedback(severity: severity, message: message)
   }
