@@ -43,7 +43,7 @@ final class BulkEntryViewModel {
 
   var showCashFlowColumnMappingSheet: Bool = false
   var pendingCashFlowRawHeaders: [String] = []
-  var pendingCashFlowSampleRows: [[String]] = []
+  var pendingCashFlowSampleRows: [SpreadsheetFields] = []
   /// Widths prepared before presenting the cash-flow mapping sheet.
   var pendingCashFlowPreviewColumnWidths: [CGFloat] = []
   var pendingCashFlowPartialMapping: [CanonicalColumn: Int] = [:]
@@ -115,7 +115,7 @@ final class BulkEntryViewModel {
 
   var showColumnMappingSheet: Bool = false
   var pendingRawHeaders: [String] = []
-  var pendingSampleRows: [[String]] = []
+  var pendingSampleRows: [SpreadsheetFields] = []
   /// Widths prepared before presenting the asset mapping sheet.
   var pendingPreviewColumnWidths: [CGFloat] = []
   var pendingPartialMapping: [CanonicalColumn: Int] = [:]

@@ -174,7 +174,7 @@ private struct PlatformAssetCSVMappingSection: View {
   private struct Editor: Identifiable {
     let id = UUID()
     let headers: [String]
-    let rows: [[String]]
+    let rows: [SpreadsheetFields]
     let assignments: [CanonicalColumn: Int]
     let widths: [CGFloat]
     let edits = CSVColumnMappingEdits()

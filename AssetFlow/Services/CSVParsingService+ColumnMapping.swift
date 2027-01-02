@@ -34,7 +34,7 @@ extension CSVParsingService {
     let records =
       count.map { Array(document.records.prefix($0)) }
       ?? document.records
-    return records.map(\.fields)
+    return records.compactMap(\.fields.denseValues)
   }
 
   /// Attempts case-insensitive auto-detection of column mapping.

@@ -185,7 +185,7 @@ nonisolated enum XLSXWorksheetReader {
       end: { path, text in
         switch path {
         case ["sst", "si", "t"], ["sst", "si", "r", "t"]:
-          item += text
+          item += XLSXXMLReader.decodeSpreadsheetText(text)
 
         case ["sst", "si"]:
           strings.append(item)
@@ -202,12 +202,13 @@ nonisolated enum XLSXWorksheetReader {
     let column: Int
     let type: String
     let style: Int
-    var value = ""
+    var cachedValue: String?
     var inlineString = ""
     var hasFormula = false
 
     func text(sharedStrings: [String]) throws -> String {
-      if hasFormula, value.isEmpty {
+      let value = cachedValue ?? ""
+      if hasFormula, cachedValue == nil || (value.isEmpty && type != "str") {
         throw ReadError.invalidCell(reference)
       }
       switch type {
@@ -227,7 +228,8 @@ nonisolated enum XLSXWorksheetReader {
         default: throw ReadError.invalidCell(reference)
         }
 
-      case "n", "str", "d": return value
+      case "str": return XLSXXMLReader.decodeSpreadsheetText(value)
+      case "n", "d": return value
       default: throw ReadError.invalidCell(reference)
       }
     }
@@ -279,11 +281,11 @@ nonisolated enum XLSXWorksheetReader {
         cell?.hasFormula = true
 
       case ["worksheet", "sheetData", "row", "c", "v"]:
-        cell?.value = text
+        cell?.cachedValue = text
 
       case ["worksheet", "sheetData", "row", "c", "is", "t"],
         ["worksheet", "sheetData", "row", "c", "is", "r", "t"]:
-        cell?.inlineString += text
+        cell?.inlineString += XLSXXMLReader.decodeSpreadsheetText(text)
 
       case ["worksheet", "sheetData", "row", "c"]:
         guard let completed = cell else { throw ReadError.invalidWorkbook }
@@ -317,15 +319,15 @@ nonisolated enum XLSXWorksheetReader {
       let compactHeaders = worksheetColumns.map { headerValues[$0] ?? "" }
       let compactRecords = try records.map { row, cells in
         try Task.checkCancellation()
-        var values: [String] = []
+        var values: [Int: String] = [:]
+        values.reserveCapacity(cells.count)
         var dates = Set<Int>()
         for field in cells {
           guard let index = positions[field.column] else { throw ReadError.invalidWorkbook }
-          values.append(contentsOf: repeatElement("", count: index - values.count))
-          values.append(field.value)
+          values[index] = field.value
           if field.isDate { dates.insert(index) }
         }
-        return CSVRecord(row: row, fields: values, dateColumns: dates)
+        return CSVRecord(row: row, fields: .sparse(values), dateColumns: dates)
       }
       return CSVDocument(
         headers: compactHeaders, records: compactRecords, headerRow: headerRow,

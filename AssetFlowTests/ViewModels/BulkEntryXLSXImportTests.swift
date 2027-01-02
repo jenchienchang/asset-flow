@@ -32,7 +32,8 @@ struct BulkEntryXLSXImportTests {
     await draft.loadCSVFileForMapping(from: url, forPlatform: "Broker")
 
     #expect(draft.showColumnMappingSheet)
-    #expect(draft.pendingSampleRows.first == ["Fund, \"A\"", "", "123.45", "Broker"])
+    #expect(
+      draft.pendingSampleRows.first == .sparse([0: "Fund, \"A\"", 2: "123.45", 3: "Broker"]))
     let mapping = CSVColumnMapping(
       schema: .assetWithoutPlatform, columnMap: [.assetName: 0, .marketValue: 2],
       rawHeaders: draft.pendingRawHeaders)
@@ -51,6 +52,35 @@ struct BulkEntryXLSXImportTests {
 
     #expect(draft.cashFlowRows.map(\.cashFlowDescription) == ["Withdrawal"])
     #expect(draft.cashFlowRows.first?.amount == Decimal(string: "-12.5"))
+  }
+
+  @Test("A formula with a saved empty string leaves an unused column blank")
+  func importsWorkbookWithEmptyStringFormula() async throws {
+    let container = TestDataManager.createInMemoryContainer()
+    let draft = BulkEntryViewModel(modelContext: container.mainContext, date: Date())
+
+    await draft.loadCashFlowCSVFileForMapping(from: try fixture("bulk-empty-string-formula"))
+
+    #expect(draft.cashFlowRows.map(\.cashFlowDescription) == ["Withdrawal"])
+    #expect(draft.cashFlowRows.first?.amount == Decimal(string: "-12.5"))
+  }
+
+  @Test("Decodes Excel text escapes in shared, inline, and cached formula strings")
+  func decodesEscapedText() throws {
+    let document = try XLSXWorksheetReader.read(
+      Data(contentsOf: fixture("bulk-escaped-text")))
+
+    #expect(
+      document.records.first?.fields
+        == .sparse([0: "Fund _x0041_", 1: "Line\rBreak", 2: "Result\rText"]))
+  }
+
+  @Test("Rows store only populated cells, even when intervening headers are present")
+  func worksheetRowsStaySparse() throws {
+    let document = try XLSXWorksheetReader.read(
+      Data(contentsOf: fixture("bulk-cash-flows")))
+
+    #expect(document.records.first?.fields == .sparse([0: "Withdrawal", 2: "-12.5"]))
   }
 
   @Test(
@@ -109,7 +139,7 @@ struct BulkEntryXLSXImportTests {
 
     #expect(draft.showCashFlowColumnMappingSheet)
     #expect(draft.pendingCashFlowRawHeaders == ["Description", ""])
-    #expect(draft.pendingCashFlowSampleRows == [["Cash deposit", "25"]])
+    #expect(draft.pendingCashFlowSampleRows == [.sparse([0: "Cash deposit", 1: "25"])])
     let mapping = CSVColumnMapping(
       schema: .cashFlow, columnMap: [.description: 0, .amount: 1],
       rawHeaders: draft.pendingCashFlowRawHeaders)
@@ -182,8 +212,8 @@ struct BulkEntryXLSXImportTests {
       return
     }
 
-    let expectedDateRows = document.records.filter { $0.fields.first?.hasPrefix("Date ") == true }
-    let expectedAmounts = document.records.filter { $0.fields.first?.hasPrefix("Amount ") == true }
+    let expectedDateRows = document.records.filter { $0.fields[0].hasPrefix("Date ") }
+    let expectedAmounts = document.records.filter { $0.fields[0].hasPrefix("Amount ") }
     #expect(result.errors.map(\.row) == expectedDateRows.map(\.row))
     #expect(result.rows.map(\.rowNumber) == expectedAmounts.map { Optional($0.row) })
     #expect(
@@ -199,7 +229,7 @@ struct BulkEntryXLSXImportTests {
 
     #expect(draft.showCashFlowColumnMappingSheet)
     #expect(draft.pendingCashFlowRawHeaders == ["Description", ""])
-    #expect(draft.pendingCashFlowSampleRows == [["Deposit", "125"]])
+    #expect(draft.pendingCashFlowSampleRows == [.sparse([0: "Deposit", 1: "125"])])
     #expect(draft.pendingCashFlowPreviewColumnWidths.count == 2)
     #expect(draft.pendingCashFlowWorksheetColumns == [1, 16_384])
     let labels = ColumnMappingSheet.pickerAccessibilityLabels(

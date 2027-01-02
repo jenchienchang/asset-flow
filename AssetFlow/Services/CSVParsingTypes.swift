@@ -126,7 +126,7 @@ enum CSVImportPreparation: Sendable {
     source: SpreadsheetImportSource,
     schema: CSVColumnSchema,
     rawHeaders: [String],
-    sampleRows: [[String]],
+    sampleRows: [SpreadsheetFields],
     partialMapping: [CanonicalColumn: Int])
 }
 

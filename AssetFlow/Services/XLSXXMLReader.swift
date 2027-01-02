@@ -51,6 +51,41 @@ nonisolated final class XLSXXMLReader: NSObject, XMLParserDelegate {
     try Task.checkCancellation()
   }
 
+  /// Decodes SpreadsheetML text once, including escaped literal underscores.
+  static func decodeSpreadsheetText(_ text: String) -> String {
+    guard text.range(of: "_x", options: .literal) != nil else { return text }
+
+    var remaining = text.utf16[...]
+    var decoded: [UInt16] = []
+    while let unit = remaining.first {
+      if unit == 0x5F, let escaped = escapedCodeUnit(in: remaining.prefix(7)) {
+        decoded.append(escaped)
+        remaining = remaining.dropFirst(7)
+      } else {
+        decoded.append(unit)
+        remaining = remaining.dropFirst()
+      }
+    }
+    return String(decoding: decoded, as: UTF16.self)
+  }
+
+  private static func escapedCodeUnit(in escape: String.UTF16View.SubSequence) -> UInt16? {
+    guard escape.count == 7, escape.dropFirst().first == 0x78, escape.last == 0x5F else {
+      return nil
+    }
+    var value: UInt16 = 0
+    for digit in escape.dropFirst(2).dropLast() {
+      value <<= 4
+      switch digit {
+      case 0x30...0x39: value += digit - 0x30
+      case 0x41...0x46: value += digit - 0x41 + 10
+      case 0x61...0x66: value += digit - 0x61 + 10
+      default: return nil
+      }
+    }
+    return value
+  }
+
   func parser(
     _ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
     qualifiedName: String?, attributes attributeDict: [String: String]

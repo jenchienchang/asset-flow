@@ -100,7 +100,7 @@ enum ColumnMappingPreviewLayout {
 
   nonisolated static func columnWidths(
     headers: [String],
-    rows: [[String]]
+    rows: [SpreadsheetFields]
   ) throws -> [CGFloat] {
     let captionFont = NSFont.preferredFont(forTextStyle: .caption1)
     let headerFont = NSFont.systemFont(ofSize: captionFont.pointSize, weight: .semibold)
@@ -117,8 +117,9 @@ enum ColumnMappingPreviewLayout {
       if rowIndex.isMultiple(of: 256) {
         try Task.checkCancellation()
       }
-      for columnIndex in 0..<min(row.count, widths.count) {
-        let text = displayValue(row[columnIndex])
+      row.forEachStoredValue { columnIndex, value in
+        guard widths.indices.contains(columnIndex) else { return }
+        let text = displayValue(value)
         let textWidth = ceil((text as NSString).size(withAttributes: captionAttributes).width)
         widths[columnIndex] = max(widths[columnIndex], textWidth + cellInsets)
       }
@@ -149,7 +150,7 @@ enum ColumnMappingPreviewLayout {
   @MainActor
   static func prepareColumnWidths(
     headers: [String],
-    rows: [[String]],
+    rows: [SpreadsheetFields],
     schema: CSVColumnSchema,
     initialMapping: [CanonicalColumn: Int]
   ) async throws -> [CGFloat] {
@@ -198,29 +199,62 @@ enum ColumnMappingPreviewLayout {
   static func maxSheetWidth(parentWidth: CGFloat) -> CGFloat {
     max(1, parentWidth - 32)
   }
+
+  static func columnOffsets(for widths: [CGFloat]) -> [CGFloat] {
+    var offsets: [CGFloat] = [0]
+    offsets.reserveCapacity(widths.count + 1)
+    var offset: CGFloat = 0
+    for width in widths {
+      offset += width
+      offsets.append(offset)
+    }
+    return offsets
+  }
 }
 
 struct ColumnMappingPreviewDataRow: View {
-  let values: [String]
+  let values: SpreadsheetFields
   let columnWidths: [CGFloat]
+  var columnOffsets: [CGFloat]?
 
   var body: some View {
-    HStack(spacing: 0) {
-      ForEach(columnWidths.indices, id: \.self) { columnIndex in
-        let value = columnIndex < values.count ? values[columnIndex] : ""
-        Text(ColumnMappingPreviewLayout.displayValue(value))
-          .font(.caption)
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
-          .helpWhenUnlocked(value)
-          .fixedSize(horizontal: true, vertical: false)
-          .padding(.horizontal, ColumnMappingPreviewLayout.cellHorizontalPadding)
-          .padding(.vertical, ColumnMappingPreviewLayout.cellVerticalPadding)
-          .frame(
-            width: columnWidths[columnIndex],
-            alignment: .leading)
+    switch values {
+    case .dense:
+      HStack(spacing: 0) {
+        ForEach(columnWidths.indices, id: \.self) { column in
+          cell(values[column], width: columnWidths[column])
+        }
       }
+
+    case .sparse(let populated):
+      let offsets = columnOffsets ?? ColumnMappingPreviewLayout.columnOffsets(for: columnWidths)
+      let columns = populated.keys.filter { columnWidths.indices.contains($0) }.sorted()
+      HStack(spacing: 0) {
+        if columns.count < columnWidths.count {
+          cell("", width: 0).hidden()
+        }
+        ForEach(columns.indices, id: \.self) { index in
+          let column = columns[index]
+          let previousEnd = index == 0 ? 0 : offsets[columns[index - 1] + 1]
+          let gap = offsets[column] - previousEnd
+          if gap > 0 { Color.clear.frame(width: gap, height: 0) }
+          cell(values[column], width: columnWidths[column])
+        }
+      }
+      .frame(width: offsets.last, alignment: .leading)
     }
+  }
+
+  private func cell(_ value: String, width: CGFloat) -> some View {
+    Text(ColumnMappingPreviewLayout.displayValue(value))
+      .font(.caption)
+      .foregroundStyle(.secondary)
+      .lineLimit(1)
+      .helpWhenUnlocked(value)
+      .fixedSize(horizontal: true, vertical: false)
+      .padding(.horizontal, ColumnMappingPreviewLayout.cellHorizontalPadding)
+      .padding(.vertical, ColumnMappingPreviewLayout.cellVerticalPadding)
+      .frame(width: width, alignment: .leading)
   }
 }
 
@@ -293,7 +327,7 @@ struct ColumnMappingSheet: View {
 
   let rawHeaders: [String]
   let schema: CSVColumnSchema
-  let sampleRows: [[String]]
+  let sampleRows: [SpreadsheetFields]
   let preparedColumnWidths: [CGFloat]
   private let accessibilityLabels: [String]
   private let worksheetColumns: [Int]?
@@ -317,7 +351,7 @@ struct ColumnMappingSheet: View {
     rawHeaders: [String],
     worksheetColumns: [Int]? = nil,
     schema: CSVColumnSchema,
-    sampleRows: [[String]],
+    sampleRows: [SpreadsheetFields],
     preparedColumnWidths: [CGFloat],
     initialMapping: [CanonicalColumn: Int],
     parentSize: CGSize,
@@ -548,10 +582,13 @@ struct ColumnMappingSheet: View {
         .padding(.leading, 8)
         .frame(height: ColumnMappingPreviewLayout.dataRowHeight, alignment: .leading)
     } else {
+      let widths = columnWidths
+      let offsets = ColumnMappingPreviewLayout.columnOffsets(for: widths)
       ForEach(sampleRows.indices, id: \.self) { rowIndex in
         ColumnMappingPreviewDataRow(
           values: sampleRows[rowIndex],
-          columnWidths: columnWidths
+          columnWidths: widths,
+          columnOffsets: offsets
         )
         .background {
           if let backgroundColor = ColumnMappingPreviewLayout.dataRowBackgroundColor(

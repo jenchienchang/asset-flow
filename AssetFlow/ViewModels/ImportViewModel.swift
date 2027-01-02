@@ -163,7 +163,7 @@ class ImportViewModel {
   var pendingRawHeaders: [String] = []
 
   /// All parsed data rows from the current file for the mapping preview.
-  var pendingSampleRows: [[String]] = []
+  var pendingSampleRows: [SpreadsheetFields] = []
 
   /// Widths prepared before presenting the mapping sheet.
   var pendingPreviewColumnWidths: [CGFloat] = []

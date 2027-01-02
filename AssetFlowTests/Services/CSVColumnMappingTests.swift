@@ -168,7 +168,7 @@ struct CSVColumnMappingTests {
       return
     }
     #expect(rows.count == 12)
-    #expect(rows.last == ["Asset 12", "12"])
+    #expect(rows.last == .dense(["Asset 12", "12"]))
   }
 
   // MARK: - autoDetectMapping

@@ -18,12 +18,49 @@
 import Foundation
 import TabularData
 
+nonisolated enum SpreadsheetFields: Sendable, Equatable {
+  case dense([String])
+  case sparse([Int: String])
+
+  var denseValues: [String]? {
+    guard case .dense(let values) = self else { return nil }
+    return values
+  }
+
+  subscript(index: Int) -> String {
+    switch self {
+    case .dense(let values): values.indices.contains(index) ? values[index] : ""
+    case .sparse(let values): values[index] ?? ""
+    }
+  }
+
+  var isBlank: Bool {
+    switch self {
+    case .dense(let values):
+      values.allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    case .sparse(let values):
+      values.isEmpty
+    }
+  }
+
+  func forEachStoredValue(_ visit: (Int, String) -> Void) {
+    switch self {
+    case .dense(let values):
+      for (index, value) in values.enumerated() { visit(index, value) }
+
+    case .sparse(let values):
+      for (index, value) in values { visit(index, value) }
+    }
+  }
+}
+
 struct CSVRecord: Sendable {
   let row: Int
-  let fields: [String]
+  let fields: SpreadsheetFields
   let dateColumns: Set<Int>
 
-  nonisolated init(row: Int, fields: [String], dateColumns: Set<Int> = []) {
+  nonisolated init(row: Int, fields: SpreadsheetFields, dateColumns: Set<Int> = []) {
     self.row = row
     self.fields = fields
     self.dateColumns = dateColumns
@@ -137,7 +174,7 @@ nonisolated enum CSVRecordReader {
       records.append(
         CSVRecord(
           row: rowIndex + 2 - headerRowCount,
-          fields: columnNames.map { frame[row: rowIndex][$0] as? String ?? "" }))
+          fields: .dense(columnNames.map { frame[row: rowIndex][$0] as? String ?? "" })))
     }
     return CSVDocument(headers: headers, records: records)
   }

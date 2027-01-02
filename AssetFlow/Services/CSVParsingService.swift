@@ -523,8 +523,7 @@ extension CSVParsingService {
     var warnings = headers.warnings
 
     for record in records {
-      let fields = record.fields
-      if isEmptyRow(fields) { continue }
+      if record.fields.isBlank { continue }
 
       switch parseAssetRow(
         record,
@@ -558,8 +557,7 @@ extension CSVParsingService {
     var warnings = headers.warnings
 
     for record in records {
-      let fields = record.fields
-      if isEmptyRow(fields) { continue }
+      if record.fields.isBlank { continue }
 
       switch parseCashFlowRow(
         record,
@@ -595,8 +593,7 @@ extension CSVParsingService {
 
     for record in records {
       try Task.checkCancellation()
-      let fields = record.fields
-      if isEmptyRow(fields) { continue }
+      if record.fields.isBlank { continue }
 
       switch parseAssetRow(
         record,
@@ -631,8 +628,7 @@ extension CSVParsingService {
 
     for record in records {
       try Task.checkCancellation()
-      let fields = record.fields
-      if isEmptyRow(fields) { continue }
+      if record.fields.isBlank { continue }
 
       switch parseCashFlowRow(
         record,
@@ -745,7 +741,7 @@ extension CSVParsingService {
   }
 
   private nonisolated static func resolveAssetPlatform(
-    fields: [String],
+    fields: SpreadsheetFields,
     headers: AssetCSVHeaders,
     importPlatform: String?
   ) -> String {
@@ -818,16 +814,9 @@ extension CSVParsingService {
   }
 
   private nonisolated static func fieldValue(
-    fields: [String], index: Int
+    fields: SpreadsheetFields, index: Int
   ) -> String {
-    guard index < fields.count else { return "" }
-    return fields[index].trimmingCharacters(in: .whitespaces)
-  }
-
-  private nonisolated static func isEmptyRow(_ fields: [String]) -> Bool {
-    fields.allSatisfy {
-      $0.trimmingCharacters(in: .whitespaces).isEmpty
-    }
+    fields[index].trimmingCharacters(in: .whitespaces)
   }
 
   nonisolated static func emptyFileResult<T>() -> CSVParseResult<T> {
